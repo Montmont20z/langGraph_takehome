@@ -1,12 +1,12 @@
 from src.tools import web_search, retrieve_document
 
 # Test 1: Web search
-# web_results = web_search.invoke({
-#     "query": "GPU memory fragmentation management"
-# })
+web_results = web_search.invoke({
+    "query": "What is authentication method"
+})
 
-# print("=== WEB SEARCH ===")
-# print(web_results)
+print("=== WEB SEARCH ===")
+print(web_results)
 
 
 # Test 2: Local document retrieval

@@ -14,7 +14,7 @@ from langchain_core.tools import tool
 
 load_dotenv()
 
-TOP_K : int = 3 # how many result to retrieve in doc retrieve
+TOP_K : int = 5 # how many result to retrieve in doc retrieve
 
 # tools.py is located inside src/
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -119,7 +119,7 @@ def build_document_index() -> tuple[list[dict[str, Any]], TfidfVectorizer|None, 
             documents.append({
                 "source": str(filepath.relative_to(DATA_DIR)),
                 "chunk_index": chunk_index,
-                "content": paragraph,
+                "content": paragraph.lower(),
             })
 
     if not documents:
@@ -167,7 +167,7 @@ def retrieve_document(query: str) -> str:
             })
 
         # Convert user query into a TF-IDF vector.
-        query_vector = vectorizer.transform([query])
+        query_vector = vectorizer.transform([query.lower()])
 
         if query_vector.getnnz() == 0:
             return json.dumps({
