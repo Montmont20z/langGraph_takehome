@@ -5,50 +5,53 @@ A multi-step research assistant built with **LangGraph** that takes a research t
 ---
 
 ## Architecture Diagram
-                ┌────────────┐
-                │   START    │
-                └──────┬─────┘
-                       │
-                       ▼
-                ┌──────────────┐
-                │   PLANNER    │  ◄── Analyzes query & decides research strategy
-                └──────┬───────┘
-                       │
-                       ▼
-                ┌──────────────┐
-                │  RESEARCHER  │  ◄── Calls tools (search + retrieve)
-                └──────┬───────┘
-                       │
-                       ▼
-                ┌──────────────┐
-                │  ENOUGH INFO?│  ◄── Conditional edge (agent decision)
-                └──────┬───────┘
-                     ┌─┴──┐
-                Yes  │    │  No
-                     │    │
-                     ▼    │
-                ┌─────────┴┐
-                │ RESPONDER│  ◄── Synthesizes answer with sources
-                └────┬─────┘
-                     │
-                     ▼
-                ┌────────────┐
-                │    END     │
-                └────────────┘
+```mermaid
+flowchart TD
+    start_node(["START"])
 
+    subgraph agent_graph[" "]
+        direction TB
+        plan["Plan / Route Query"]
+        research["Research Agent"]
+        evaluate["Evaluate Evidence"]
+        synthesize["Synthesize Answer"]
+        tools["Tools (Search / RAG)"]
+        fallback["Error / Fallback Handler"]
 
+        plan --> research
+        plan -.-> synthesize
+        research <--> tools
+        research --> evaluate
+        evaluate -.-> research
+        evaluate --> synthesize
+        tools --> fallback
+        fallback --> synthesize
+    end
 
-### Graph Flow
-START → planner → researcher → [needs_more_research?] │ ┌───────────┴───────────┐ │ │ True (loop) False │ │ ▼ ▼ researcher responder → END
+    start_node --> plan
+    synthesize --> end_node(["END"])
 
+    classDef terminal fill:#ffffff,stroke:#e5e7eb,stroke-width:1.5px,color:#374151
+    classDef core fill:#ececff,stroke:#a3a3d1,stroke-width:1.5px,color:#1f2937
+    classDef toolNode fill:#ffffff,stroke:#e5e7eb,stroke-width:1.5px,color:#374151
+    classDef fallbackNode fill:#f9ebe6,stroke:#c99a8b,stroke-width:1.5px,color:#374151
 
+    class start_node,end_node terminal
+    class plan,research,evaluate,synthesize core
+    class tools toolNode
+    class fallback fallbackNode
+
+    style agent_graph fill:none,stroke:#d1d5db,stroke-width:1.5px,stroke-dasharray:5 5
+
+```
 
 ## Node Descriptions
 
 | Node | Responsibility |
 |------|---------------|
 | **Planner** | Receives the user's query, extracts the research topic, and initializes the state. Determines the initial search strategy. |
-| **Researcher** | Calls the `web_search` tool to find relevant sources, then calls `retrieve_document` for deeper content. Accumulates results in state. Decides whether more research is needed based on result quality and quantity. |
+| **Researcher** | decide whether to call `web_search` tool to find relevant sources, or calls `retrieve_document` for deeper content. Accumulates results in state. Decides whether more research is needed based on result quality and quantity. |
+| **Evaluator** | decide whether the information retrieve from local document or web is sufficient to create a response 
 | **Responder** | Synthesizes all collected research into a coherent answer, cites sources with URLs, and formats the response for the user. |
 
 ## Edge Types

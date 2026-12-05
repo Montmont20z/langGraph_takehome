@@ -2,141 +2,141 @@
   {
     "source": "authentication.md",
     "chunk_index": 0,
-    "content": "# Authentication"
+    "content": "# authentication"
   },
   {
     "source": "authentication.md",
     "chunk_index": 1,
-    "content": "The PulseStack API supports two authentication methods for programmatic access: API Keys and OAuth 2.0 Client Credentials."
+    "content": "the pulsestack api supports two authentication methods for programmatic access: api keys and oauth 2.0 client credentials."
   },
   {
     "source": "authentication.md",
     "chunk_index": 2,
-    "content": "## API Keys\n- API keys are scoped to a single workspace and can be generated in the Developer Dashboard.\n- Live keys use the prefix `ps_live_` and sandbox keys use the prefix `ps_test_`.\n- Pass your API key in the `Authorization` header using the Bearer scheme: `Authorization: Bearer ps_live_your_key`.\n- API keys do not expire automatically, but administrators can rotate or revoke them immediately from the dashboard."
+    "content": "## api keys\n- api keys are scoped to a single workspace and can be generated in the developer dashboard.\n- live keys use the prefix `ps_live_` and sandbox keys use the prefix `ps_test_`.\n- pass your api key in the `authorization` header using the bearer scheme: `authorization: bearer ps_live_your_key`.\n- api keys do not expire automatically, but administrators can rotate or revoke them immediately from the dashboard."
   },
   {
     "source": "authentication.md",
     "chunk_index": 3,
-    "content": "## OAuth 2.0 Client Credentials\n- Multi-tenant integrations should use the OAuth 2.0 Client Credentials flow via `POST /v1/oauth/token`.\n- Exchange your `client_id` and `client_secret` for a short-lived JWT access token.\n- OAuth access tokens expire after 3600 seconds (1 hour) and must be refreshed by requesting a new token."
+    "content": "## oauth 2.0 client credentials\n- multi-tenant integrations should use the oauth 2.0 client credentials flow via `post /v1/oauth/token`.\n- exchange your `client_id` and `client_secret` for a short-lived jwt access token.\n- oauth access tokens expire after 3600 seconds (1 hour) and must be refreshed by requesting a new token."
   },
   {
     "source": "document.md",
     "chunk_index": 0,
-    "content": "Developer Platform Documentation"
+    "content": "developer platform documentation"
   },
   {
     "source": "document.md",
     "chunk_index": 1,
-    "content": "1. Authentication"
+    "content": "1. authentication"
   },
   {
     "source": "document.md",
     "chunk_index": 2,
-    "content": "The API supports OAuth 2.0 and API keys.\nAPI keys can be generated from the developer dashboard.\nOAuth tokens expire after 3600 seconds."
+    "content": "the api supports oauth 2.0 and api keys.\napi keys can be generated from the developer dashboard.\noauth tokens expire after 3600 seconds."
   },
   {
     "source": "document.md",
     "chunk_index": 3,
-    "content": "2. Pricing"
+    "content": "2. pricing"
   },
   {
     "source": "document.md",
     "chunk_index": 4,
-    "content": "The platform offers three plans:\nFree, Pro, and Enterprise.\nThe Free plan supports 1,000 API requests per day."
+    "content": "the platform offers three plans:\nfree, pro, and enterprise.\nthe free plan supports 1,000 api requests per day."
   },
   {
     "source": "document.md",
     "chunk_index": 5,
-    "content": "3. Rate Limits"
+    "content": "3. rate limits"
   },
   {
     "source": "document.md",
     "chunk_index": 6,
-    "content": "The standard rate limit is 100 requests per minute.\nRequests exceeding the rate limit return HTTP 429."
+    "content": "the standard rate limit is 100 requests per minute.\nrequests exceeding the rate limit return http 429."
   },
   {
     "source": "pricing_and_plans.md",
     "chunk_index": 0,
-    "content": "# Pricing and Plans"
+    "content": "# pricing and plans"
   },
   {
     "source": "pricing_and_plans.md",
     "chunk_index": 1,
-    "content": "PulseStack offers three subscription tiers designed for individual developers, early-stage startups, and large enterprises."
+    "content": "pulsestack offers three subscription tiers designed for individual developers, early-stage startups, and large enterprises."
   },
   {
     "source": "pricing_and_plans.md",
     "chunk_index": 2,
-    "content": "## Free Plan (Starter)\n- There is a permanent Free plan available for individual developers and early-stage startups at $0 per month.\n- The Free plan includes up to 10,000 API requests per month, 3 webhook endpoints, and 2 team member seats.\n- Eligible seed-stage startups under 2 years old can also apply for $1,000 in annual platform credits toward Pro usage."
+    "content": "## free plan (starter)\n- there is a permanent free plan available for individual developers and early-stage startups at $0 per month.\n- the free plan includes up to 10,000 api requests per month, 3 webhook endpoints, and 2 team member seats.\n- eligible seed-stage startups under 2 years old can also apply for $1,000 in annual platform credits toward pro usage."
   },
   {
     "source": "pricing_and_plans.md",
     "chunk_index": 3,
-    "content": "## Pro Plan\n- The Pro plan costs $49 per month and includes 250,000 API requests per month, 25 webhook endpoints, and 10 team seats.\n- Additional API requests beyond the monthly quota are billed at $0.50 per 10,000 requests."
+    "content": "## pro plan\n- the pro plan costs $49 per month and includes 250,000 api requests per month, 25 webhook endpoints, and 10 team seats.\n- additional api requests beyond the monthly quota are billed at $0.50 per 10,000 requests."
   },
   {
     "source": "pricing_and_plans.md",
     "chunk_index": 4,
-    "content": "## Enterprise Plan\n- Custom annual contracts with dedicated infrastructure, 99.99% uptime SLA, SAML SSO, and custom retention policies."
+    "content": "## enterprise plan\n- custom annual contracts with dedicated infrastructure, 99.99% uptime sla, saml sso, and custom retention policies."
   },
   {
     "source": "rate_limits.txt",
     "chunk_index": 0,
-    "content": "# API Rate Limits"
+    "content": "# api rate limits"
   },
   {
     "source": "rate_limits.txt",
     "chunk_index": 1,
-    "content": "To protect platform stability, PulseStack enforces per-minute request rate limits per API key across all REST endpoints."
+    "content": "to protect platform stability, pulsestack enforces per-minute request rate limits per api key across all rest endpoints."
   },
   {
     "source": "rate_limits.txt",
     "chunk_index": 2,
-    "content": "## Limits by Plan\n- Free plan: 60 requests per minute.\n- Pro plan: 600 requests per minute.\n- Enterprise plan: 3,000 requests per minute."
+    "content": "## limits by plan\n- free plan: 60 requests per minute.\n- pro plan: 600 requests per minute.\n- enterprise plan: 3,000 requests per minute."
   },
   {
     "source": "rate_limits.txt",
     "chunk_index": 3,
-    "content": "## Exceeding the Rate Limit\n- Every API response includes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers.\n- If you exceed the rate limit, the API rejects the request with HTTP status code `429 Too Many Requests` and returns a `Retry-After` header specifying how many seconds to wait before retrying.\n- Sustained traffic exceeding twice the allowed rate limit for more than 10 consecutive minutes triggers an automatic 15-minute cooldown block on the offending key."
+    "content": "## exceeding the rate limit\n- every api response includes `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset` headers.\n- if you exceed the rate limit, the api rejects the request with http status code `429 too many requests` and returns a `retry-after` header specifying how many seconds to wait before retrying.\n- sustained traffic exceeding twice the allowed rate limit for more than 10 consecutive minutes triggers an automatic 15-minute cooldown block on the offending key."
   },
   {
     "source": "privacy.txt",
     "chunk_index": 0,
-    "content": "# Data Retention and Privacy"
+    "content": "# data retention and privacy"
   },
   {
     "source": "privacy.txt",
     "chunk_index": 1,
-    "content": "PulseStack enforces strict data lifecycle rules and supports on-demand customer data erasure for GDPR and CCPA compliance."
+    "content": "pulsestack enforces strict data lifecycle rules and supports on-demand customer data erasure for gdpr and ccpa compliance."
   },
   {
     "source": "privacy.txt",
     "chunk_index": 2,
-    "content": "## Standard Retention Windows\n- Ingested event payloads are retained for 90 days by default before automatic purge.\n- Administrative audit logs are retained for 365 days."
+    "content": "## standard retention windows\n- ingested event payloads are retained for 90 days by default before automatic purge.\n- administrative audit logs are retained for 365 days."
   },
   {
     "source": "privacy.txt",
     "chunk_index": 3,
-    "content": "## On-Demand Customer Data Deletion\n- Yes, you can delete customer data immediately on request via the dashboard or by calling `DELETE /v1/customers/{customer_id}`.\n- Primary database records and search indexes for that customer are purged immediately within 60 seconds of the API request.\n- Encrypted point-in-time disaster recovery backups are immutable and age out automatically within 14 days."
+    "content": "## on-demand customer data deletion\n- yes, you can delete customer data immediately on request via the dashboard or by calling `delete /v1/customers/{customer_id}`.\n- primary database records and search indexes for that customer are purged immediately within 60 seconds of the api request.\n- encrypted point-in-time disaster recovery backups are immutable and age out automatically within 14 days."
   },
   {
     "source": "webhook.md",
     "chunk_index": 0,
-    "content": "# Webhooks and Delivery Logs"
+    "content": "# webhooks and delivery logs"
   },
   {
     "source": "webhook.md",
     "chunk_index": 1,
-    "content": "PulseStack sends real-time event notifications to registered HTTPS endpoints using HTTP POST requests."
+    "content": "pulsestack sends real-time event notifications to registered https endpoints using http post requests."
   },
   {
     "source": "webhook.md",
     "chunk_index": 2,
-    "content": "## Signature Verification\n- Every webhook request includes an `X-PulseStack-Signature` header containing an HMAC-SHA256 hex digest of the raw request payload signed with your endpoint signing secret.\n- Reject any webhook payload whose computed HMAC signature does not match the header value."
+    "content": "## signature verification\n- every webhook request includes an `x-pulsestack-signature` header containing an hmac-sha256 hex digest of the raw request payload signed with your endpoint signing secret.\n- reject any webhook payload whose computed hmac signature does not match the header value."
   },
   {
     "source": "webhook.md",
     "chunk_index": 3,
-    "content": "## Retries and Delivery Log Retention\n- If your endpoint responds with a non-2xx status code or times out after 10 seconds, PulseStack retries delivery with exponential backoff up to 5 attempts over 24 hours.\n- Webhook delivery logs, including request payloads, response status codes, and latency metrics, are retained for 30 days on Free and Pro plans, and for 90 days on Enterprise plans."
+    "content": "## retries and delivery log retention\n- if your endpoint responds with a non-2xx status code or times out after 10 seconds, pulsestack retries delivery with exponential backoff up to 5 attempts over 24 hours.\n- webhook delivery logs, including request payloads, response status codes, and latency metrics, are retained for 30 days on free and pro plans, and for 90 days on enterprise plans."
   }
 ]
