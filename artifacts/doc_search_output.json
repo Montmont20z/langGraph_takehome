@@ -1,0 +1,20 @@
+[
+  {
+    "source": "authentication.md",
+    "chunk": 0,
+    "content": "# Authentication",
+    "score": 1.0
+  },
+  {
+    "source": "document.md",
+    "chunk": 1,
+    "content": "1. Authentication",
+    "score": 1.0
+  },
+  {
+    "source": "authentication.md",
+    "chunk": 1,
+    "content": "The PulseStack API supports two authentication methods for programmatic access: API Keys and OAuth 2.0 Client Credentials.",
+    "score": 0.1887
+  }
+]

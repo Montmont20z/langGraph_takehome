@@ -1,0 +1,13 @@
+# API Rate Limits
+
+To protect platform stability, PulseStack enforces per-minute request rate limits per API key across all REST endpoints.
+
+## Limits by Plan
+- Free plan: 60 requests per minute.
+- Pro plan: 600 requests per minute.
+- Enterprise plan: 3,000 requests per minute.
+
+## Exceeding the Rate Limit
+- Every API response includes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers.
+- If you exceed the rate limit, the API rejects the request with HTTP status code `429 Too Many Requests` and returns a `Retry-After` header specifying how many seconds to wait before retrying.
+- Sustained traffic exceeding twice the allowed rate limit for more than 10 consecutive minutes triggers an automatic 15-minute cooldown block on the offending key.

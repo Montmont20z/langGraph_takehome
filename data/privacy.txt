@@ -1,0 +1,12 @@
+# Data Retention and Privacy
+
+PulseStack enforces strict data lifecycle rules and supports on-demand customer data erasure for GDPR and CCPA compliance.
+
+## Standard Retention Windows
+- Ingested event payloads are retained for 90 days by default before automatic purge.
+- Administrative audit logs are retained for 365 days.
+
+## On-Demand Customer Data Deletion
+- Yes, you can delete customer data immediately on request via the dashboard or by calling `DELETE /v1/customers/{customer_id}`.
+- Primary database records and search indexes for that customer are purged immediately within 60 seconds of the API request.
+- Encrypted point-in-time disaster recovery backups are immutable and age out automatically within 14 days.
