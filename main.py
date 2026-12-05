@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 import time
 from typing import Any, Literal
 from pathlib import Path
@@ -105,46 +104,28 @@ def _message_content(message: Any) -> str:
         content = message.get("content", "")
     return content if isinstance(content, str) else ""
 
-def _requires_research(query: str) -> bool:
-    """Route conversational/contextual follow-ups around web search and RAG.
+def _extract_json_object(content: Any) -> dict[str, Any]: # because all LLM return in json format
+    """Extract the first JSON object from an LLM response."""
+    if not isinstance(content, str):
+        raise ValueError("LLM response content was not text.")
 
-    This is deliberately deterministic and cheap. Research remains the default;
-    only obvious requests that depend on the existing conversation bypass tools.
-    """
-    normalized = re.sub(r"\s+", " ", query.strip().lower())
+    text = content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
 
-    direct_patterns = (
-        r"\b(what|which)\s+(was|is)\s+(my|the)\s+(last|previous|earlier)\s+(question|query|message)\b",
-        r"\bwhat\s+did\s+i\s+ask\b",
-        r"\bwhat\s+was\s+the\s+last\s+thing\s+i\s+asked\b",
-        r"\bwhat\s+did\s+we\s+talk\s+about\b",
-        r"\b(summarize|recap)\s+(our|this)\s+conversation\b",
-        r"\bwhat\s+do\s+you\s+mean\b",
-        r"\b(explain|elaborate|expand|clarify)\s+(that|this|it|your\s+last\s+answer)\b",
-        r"\b(repeat|restate)\s+(that|your\s+last\s+answer|the\s+previous\s+answer)\b",
-        r"\b(compare|contrast|summarize|elaborate)\s+(them|those|these|the\s+above)\b",
-        r"\b(you\s+said|you\s+mentioned)\b",
-    )
-    if any(re.search(pattern, normalized) for pattern in direct_patterns):
-        return False
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("No JSON object found in LLM response.")
 
-    if re.fullmatch(r"(hi|hello|hey|thanks|thank you|good morning|good afternoon|good evening)[.! ]*", normalized):
-        return False
-
-    # By default, factual/topic questions go through research.
-    return True
-
-
-def _is_previous_question_query(query: str) -> bool:
-    """Recognize requests that can be answered exactly from chat history."""
-    normalized = re.sub(r"\s+", " ", query.strip().lower())
-    patterns = (
-        r"\b(what|which)\s+(was|is)\s+(my|the)\s+(last|previous|earlier)\s+(question|query)\b",
-        r"\bwhat\s+did\s+i\s+ask(?:\s+(before|previously|earlier|last))?\b",
-        r"\bwhat\s+was\s+the\s+last\s+thing\s+i\s+asked\b",
-    )
-    return any(re.search(pattern, normalized) for pattern in patterns)
-
+    parsed, _ = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(parsed, dict):
+        raise ValueError("LLM response JSON was not an object.")
+    return parsed
 
 def _last_previous_user_question(messages: list[Any]) -> str | None:
     """Return the most recent user message before the current user message."""
@@ -208,6 +189,56 @@ def _history_before_current_question(messages: list[Any]) -> str:
     # Keep a bounded amount of history for the local model's context window.
     return "\n\n".join(formatted[-10:])[-6500:] or "(No earlier conversation.)"
 
+def _route_with_llm(topic: str, history: str) -> tuple[bool, str]:
+    """Let the LLM decide whether the newest message needs research.
+
+    Returns (needs_research, reason). Any failure falls back to research,
+    which is the safe default.
+    """
+    prompt = f"""\
+Decide how to handle the user's newest message.
+
+Earlier conversation:
+{history}
+
+Newest user message:
+{topic}
+
+Choose exactly one route:
+- "direct": small talk (greeting, thanks), a question about the conversation itself
+  (for example what the user asked earlier), or a request to clarify, rephrase,
+  summarize, compare, or continue something already present in the earlier conversation.
+- "research": the message needs facts, definitions, explanations, comparisons, or current
+  information that the earlier conversation does not already contain, or it may concern
+  the local knowledge-base documents.
+
+Rules:
+- The user may make typos. Judge the meaning, not the spelling.
+- If there is no earlier conversation, "direct" is only for greetings or small talk.
+- When unsure, choose "research".
+
+Return one JSON object only:
+{{"route": "direct", "reason": "short reason"}}
+"""
+    try:
+        # Same num_ctx as the other nodes so Ollama does not reload the model.
+        llm = ChatOllama(model=MODEL_NAME, temperature=0, num_ctx=8192, format="json")
+        response = llm.invoke(
+            [
+                SystemMessage(content="You are a routing classifier. Reply with JSON only."),
+                HumanMessage(content=prompt),
+            ]
+        )
+        decision = _extract_json_object(response.content)
+        route = str(decision.get("route", "")).strip().lower()
+        reason = str(decision.get("reason", "")).strip() or "no reason given"
+        if route in {"direct", "research"}:
+            return route == "research", reason
+        return True, f"Unrecognised route {route!r}; defaulting to research."
+    except Exception as error:
+        return True, f"Routing failed ({error}); defaulting to research."
+
+
 def planner_node(state: ResearchState) -> dict[str, Any]:
     """Initialize a fresh research job while preserving conversation history."""
     print("Planner node running...")
@@ -244,7 +275,11 @@ def planner_node(state: ResearchState) -> dict[str, Any]:
         _write_json(PLANNER_OUTPUT, output)
         return output
 
-    needs_research = _requires_research(topic)
+    routing_started = time.perf_counter()
+    needs_research, route_reason = _route_with_llm(
+        topic, _history_before_current_question(messages)
+    )
+    routing_duration = round(time.perf_counter() - routing_started, 2)
     route_message = (
         f'🔍 Researching: "{topic}". I will consult web search and local documents.'
         if needs_research
@@ -263,7 +298,10 @@ def planner_node(state: ResearchState) -> dict[str, Any]:
         "error": None,
         "messages": [AIMessage(content=route_message)],
     }
-    print(f"Planner route: {'researcher' if needs_research else 'responder'}")
+    print(
+        f"Planner route: {'researcher' if needs_research else 'responder'} "
+        f"({route_reason}) [{routing_duration}s]"
+    )
     _write_json(PLANNER_OUTPUT, output)
     return output
 
@@ -529,6 +567,7 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
     sources = state.get("sources", [])
     conversation_history = _history_before_current_question(state.get("messages", []))
     has_research_evidence = bool(search_results or documents)
+    previous_question = _last_previous_user_question(state.get("messages", [])) or "(none)"
     research_attempted = state.get("research_round", 0) > 0
 
     evidence_blocks: list[str] = []
@@ -556,22 +595,6 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
     evidence_text = "\n\n".join(evidence_blocks) or "No external or local research evidence was collected."
     error_text = state.get("error") or "None reported."
 
-    # This is an exact conversation-history lookup, so avoid spending an LLM
-    # generation on something Python can answer deterministically.
-    if not has_research_evidence and _is_previous_question_query(topic):
-        previous_question = _last_previous_user_question(state.get("messages", []))
-        if previous_question:
-            final_answer = f'Your previous question was: “{previous_question}”'
-        else:
-            final_answer = "There isn't an earlier user question in this conversation yet."
-        output : dict = {
-            "answer": final_answer,
-            "messages": [AIMessage(content=final_answer)],
-        }
-        _write_json(RESPONDER_OUTPUT, output)
-        print("Responder completed instantly using conversation history.")
-        return output
-
     if has_research_evidence:
         task_instructions = """This is a researched answer.
 - Answer directly, then organize details into useful sections.
@@ -589,6 +612,7 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
         task_instructions = """This is a direct conversational answer; research tools were intentionally skipped.
 - Answer using the prior conversation and your general knowledge.
 - If the user asks about an earlier message/question, inspect the conversation history and identify the latest matching earlier user message. Do not mistake the current question for the previous one.
+- If the user asks what they asked before, quote "The user's previous question" exactly.
 - Do not claim that you searched the web or retrieved documents.
 - Do not invent details that are not present in the conversation. If the requested history is absent, say so.
 - Do not include a Sources section or fabricated citation markers."""
@@ -599,6 +623,9 @@ Current user question:
 
 Prior conversation (chronological):
 {conversation_history}
+
+The user's previous question (asked right before the current one):
+{previous_question}
 
 Collected research evidence:
 {evidence_text}
