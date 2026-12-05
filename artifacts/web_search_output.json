@@ -1,37 +1,41 @@
-[
-  {
-    "title": "Research Topic explained (2026) | Methodology Hub",
-    "url": "https://methodologyhub.com/methods/research-topic",
-    "content": "A research topic is the focused area of a study, not the final research question.\n A strong topic has boundaries around group, place, period, source, case, variable, or problem.\n A workable topic can be supported with sources, data, methods, and time that are actually available.\n A topic should stay open to evidence, rather than protect a conclusion chosen in advance.\n The final test is simple: the topic should be clear enough to become a research question.\n\n## Test your knowledge [...] Test your understanding of research topics with five multiple-choice questions covering research topic definitions, topic selection, scope, preliminary reading, research gaps, feasibility, and types of research topics. Each question examines how to identify a focused, researchable topic, establish boundaries, assess available evidence, and distinguish between research approaches. Select one answer per question to receive feedback, then review your final percentage score.\n\n## Cite this article [...] Before you commit to a research topic, test it. A topic can sound good in conversation but become difficult when you try to connect it to sources, data, methods, and a final answer. A short checklist can prevent many problems.\n\n### Topic clarity\n\n Can the topic be explained in one or two sentences?\n Does it name the main area of study?\n Does it avoid vague words that still need definition?\n Can another person understand the topic without a long explanation?\n\n### Scope",
-    "score": 0.6845804,
-    "published_date": null
-  },
-  {
-    "title": "Mapping the Structure and Evolution of Software Testing Research Over the Past Three Decades",
-    "url": "https://arxiv.org/pdf/2109.04086",
-    "content": "Both the high-level topic overview and the low-level map of connections between keywords can serve as inspiration for prospective and experienced researchers. We offer the following advice on how this data could inspire new research. An overview of the testing field: For inexperienced researchers, the high-level topics offer an immediate “snapshot” that can be used to guide exploration of different research areas. The keywords illustrate key concepts that form research topics, and offer [...] - Emerging research particularly relates to web and mobile applications, ML and AI—including autonomous vehicles—energy consumption, automated program repair, or fuzzing and search-based test generation. Web applications require targeted testing approaches and practices, leading to emerging connections to many topics. Test oracles are also a rapidly-evolving topic with many emerging connections. ML has emerging potential to support automation. [...] many keywords (e.g., automated test generation, test automation) relate to automation. Additionally, genetic algorithms and symbolic execution often enable automation. Test case prioritization enables efficient test execution, and regression testing is a process performed as part of a test execution pipeline. Combinatorial testing suggests an important subset of test input to apply, often as part of automated generation. Models are often used to generate test input. Machine learning, including",
-    "score": 0.6712551,
-    "published_date": null
-  },
-  {
-    "title": "How to Choose a Research Topic: The FOCUS Test Every Researcher Should Know",
-    "url": "https://www.youtube.com/watch?v=g4yPqXoZOME&vl=ru",
-    "content": "C — Connected & Curious\nDoes it connect with my research context—and am I curious enough to stay engaged?\n\nU — Usable\nWho could benefit from what I discover?\n\nS — Small Scope & Secure Access\nIs the study appropriately sized, and can I access the participants, data or evidence I need?\n\nThe goal is not to find the perfect research topic.\n\nThe goal is to find a topic you can investigate well, contribute to and complete. [...] [1:21] going to give you a simple test you can use before you can commit to it. So,\n[1:29] where do research topics actually come from? There are several places you can look from, right? Your research topic\n[1:39] can actually come from real world problems. It can come from gaps in\n[1:45] literature, existing research projects or even grants. It can come from your supervisor's research program or your\n[1:54] supervisor's research group. Um, it can come from policy priorities or emerging trends. [...] You’ll learn:\n\n🔹 Where research topics come from\n🔹 How to identify literature gaps and real-world research problems\n🔹 How to narrow a broad topic step by step\n🔹 How to turn a research problem into a focused research question\n🔹 How to apply the FOCUS Test before committing to your topic\n\nThe FOCUS Test\n\nF — Feasible\nCan I realistically complete this study?\n\nO — Original\nWhat will my study contribute?",
-    "score": 0.6092336,
-    "published_date": null
-  },
-  {
-    "title": "Research Methodology Test Overview | PDF",
-    "url": "https://www.scribd.com/document/518935856/Research-Methodology-Test-I",
-    "content": "This test assessed understanding of research methodology concepts with 30 multiple choice questions. The student scored 27 out of the possible 30 points on the test, demonstrating a strong grasp of key principles in research design and methods.\n\nResearch Methodology Test Overview",
-    "score": 0.58249104,
-    "published_date": null
-  },
-  {
-    "title": "Research Topic Selection Practice Test Test Questions | Quizlet",
-    "url": "https://quizlet.com/test-questions/research-topic-selection-practice-test-ce192c65-2b6e-4987-8fb1-31c537219fde",
-    "content": "hello quizlet\n\n# Research Topic Selection Practice Test\n\njaimenggg098Teacher\n\nCreated 1/9/26\n\nExample questions\n\n1.\n\nWhat role does a research topic play in a research project?\n\n It specifies the research participants.\n It serves as the foundation for a research project.\n It outlines the methodology to be used.\n It determines the funding for the research.\n\n2.\n\nWhich of the following is NOT a criterion for a good research topic?\n\n Original\n Doable\n Significant\n Ambiguous\n\n3. [...] Feasibility and manageability of the topic\n The popularity of the topic\n The number of sources available\n The length of the research paper\n\n6.\n\nWhat is the primary goal of narrowing down areas of interest in research topic selection?\n\n To ensure a broader scope of research.\n To make the research more targeted and manageable.\n To increase the number of topics to choose from.\n To eliminate the need for a research question.\n\n7. [...] A topic that has been extensively covered in previous studies.\n A theoretical framework used in research.\n A method for collecting data in research.\n An area of study that has not been fully explored or addressed in existing literature.\n\nThis product is enhanced by AI and may provide incorrect or problematic content. Please report any content that needs review by clicking .\n\nSign up to take practice tests and more\n\nBy signing up, you accept Quizlet's Terms of Service and Privacy Policy",
-    "score": 0.5724838,
-    "published_date": null
-  }
-]
+{
+  "query": "What is LangGraph? definition features use cases",
+  "source_type": "web",
+  "results": [
+    {
+      "title": "LangGraph Review: Features, Pricing, and Use Cases",
+      "url": "https://sistava.com/en/ai-agent-platform-reviews/dev-frameworks/langgraph",
+      "snippet": "LangGraph is a low level orchestration framework from the LangChain team for building stateful, long running AI agents. You model an agent as a graph of nodes and edges, where each node is a function or LLM call and the graph carries persistent state between them. It is the closest thing the open source world has to a real agent operating system. It is open source under the MIT license and works in Python and JavaScript. It can run standalone or alongside LangChain. Companies including Klarna, [...] LangGraph wins when you need real statefulness, branching control flow, human in the loop checkpoints, and durable execution. If your agent needs to run for hours, wait for an external event, and resume cleanly, LangGraph is the standard answer. It is also the strongest pick for engineering teams that already use LangChain. The integrations with chat models, retrievers, tools, and memory backends are mature, and LangSmith gives you a credible production tracing story. It loses to CrewAI when [...] Long running is the headline use case. LangGraph stores graph state in a checkpointer, which can be in memory for development or Postgres and Redis in production. An agent can run for minutes or weeks and resume from any checkpoint, including across server restarts. Human in the loop is a first class primitive. You can mark a node as an interrupt, and the agent will pause and surface state to a human for review or edits, then continue. That is how serious customer facing agents avoid making",
+      "score": 0.82796735,
+      "published_date": null
+    },
+    {
+      "title": "What is LangGraph? Full Breakdown of Features, Use Cases & Limitations",
+      "url": "https://www.youtube.com/watch?v=lFS8SQKW5Eg",
+      "snippet": "[3:40] What are some of the key features of a langraph? [clears throat] It's a graph-based workflow to visually design AI pipelines.\n[3:49] It's node-based architecture for models, tools and data sources.\n[3:53] It has drag and drop interface for easy workflow creation. It supports multiple AI models in a single workflow. That\n[4:02] means you can connect to chat GPT. You can connect to Llama model or Gemini model. Multiple models in one single workflow. [...] LangGraph sits on top of LangChain and helps developers build reliable, deterministic, fault-tolerant AI systems using graph-based workflows. Whether you're building AI copilots, agents, research pipelines, content generators, or automation systems — LangGraph gives you more structure, control, and stability.\n\nIf you found this breakdown helpful, please Like, Comment, and Subscribe for more AI, DevTools, and LangChain content!\n\nHashtags: [...] [2:36] Now how does lang graph work? You start by creating nodes, right? Every graph is nothing but a node and that one node\n[2:45] will represent a AI model, a tool or a data source. It connects nodes to define a workflow or data pipeline.\n[2:55] Each node can process data, make predictions or call APIs.\n[3:00] then that node will pass on their output to the next connected node in the workflow and so on and so forth. So now",
+      "score": 0.8134608,
+      "published_date": null
+    },
+    {
+      "title": "What is LangGraph",
+      "url": "https://www.geeksforgeeks.org/machine-learning/what-is-langgraph",
+      "snippet": "Organises AI agent workflows using graph-based architectures\n   Supports both simple use cases (chatbots) and complex multi-agent systems\n   Integrates LLMs with external tools, APIs and memory\n   Enables modular and customizable workflow design\n\nImage 3: langchain_vs_langgraph_pipelines\n\nWorkflow Pipelines [...] | Features | LangGraph | LangChain |\n --- \n| Architecture | Graph-based (nodes and edges with memory and branching). | Sequential decision-act loop. |\n| Workflow Control | Fully customizable paths, loops and conditions. | Limited control, follows predefined tool-usage cycle. |\n| State Management | Built-in persistent state across the entire graph. | Implicit or external memory required. |\n| Support for Loops | Yes, supports cyclical flows and iteration. | Not designed for loops or retries. |",
+      "score": 0.8113773,
+      "published_date": null
+    },
+    {
+      "title": "What is LangGraph? Key Concepts, Use Cases, and How to Get Started - Designveloper",
+      "url": "https://www.designveloper.com/blog/what-is-langgraph",
+      "snippet": "To conclude, the main ideas of LangGraph are based on the management of complexity with the help of a graph model. Graph structures provide flexibility in workflow design; state management makes sure that context is maintained; coordination and control flow tools enable complex logic and multi-agent systems; and built-in capabilities such as persistence, streaming, and human-in-loop support make it feasible in real-world, error-tolerant systems. It is this set of features that has led to [...] These examples illustrate that LangGraph’s use cases typically involve interactive and intelligent AI agents working in concert. From customer support to research, education, and enterprise automation, LangGraph enables AI solutions that are context-aware, can handle multiple subtasks, and can incorporate logic beyond a single prompt-response. Notably, the rise of such agentic workflows is reflected in industry trends – by late 2024, 43% of organizations using LangSmith (LangChain’s monitoring [...] These properties are essential to debugging complex agent behavior, and to applications where human confirmation is required (e.g. an AI agent may wait until a human confirms an answer before continuing). Another feature is streaming support- LangGraph supports streaming token-by-token outputs of LLMs to offer real-time feedback within user interfaces. All these complex features render LangGraph as production ready where robustness and user experience are priorities. They also point out the",
+      "score": 0.80348235,
+      "published_date": null
+    },
+    {
+      "title": "What is LangGraph? Features, Use Cases, and Best Practices | Coursera",
+      "url": "https://www.coursera.org/articles/langgraph?msockid=354f2c3f223f63570d013a8623fd6274",
+      "snippet": "LangGraph enables developers to coordinate and execute multiple LLM agents through graph-based architectures that introduce robust state management and conditional logic.\n\nThis cyclical framework allows workflows to retain information across different stages, remember previous inputs, and adjust behavior based on real-time data.\n\nYou can explore the official LangChain documentation and tutorials to familiarize yourself with key features and build full-fledged chatbots. [...] 1. Graph-based Structure: Retains information across stages, making it easy to add conditional steps or \"memory\" to a chatbot.\n\n2. Interactivity & Streaming: Supports long-term user interaction with built-in streaming (partial outputs) and LangGraph Studio for real-time visual debugging.\n\n3. Model Integration: Seamless compatibility with various APIs and GPT variants, including the ability to transform raw text into structured graph data via the LLMGraphTransformer. [...] LangGraph is an open-source library within the LangChain ecosystem that enables developers to build multi-agent applications using large language models (LLMs). While traditional AI workflows are often linear and rigid, LangGraph uses graph-based architectures to manage complex relationships between components. LangGraph provides a flexible way to coordinate and execute multiple LLM “agents” in complex workflows; by using \"cycles\" and \"state management,\" it allows AI agents to solve large-scale",
+      "score": 0.78825736,
+      "published_date": null
+    }
+  ]
+}

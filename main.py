@@ -1,74 +1,187 @@
-import json
+"""LangGraph research assistant: plan, research, evaluate, and respond."""
 
-import sys
 import argparse
-from typing import TypedDict, Annotated, Literal
-from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph.message import add_messages
-from state import ResearchState
+import json
+from typing import Any, Literal
+from pathlib import Path
 
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+)
 from langchain_ollama import ChatOllama
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.messages import AIMessage
-from src.tools import web_search, retrieve_document
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Overwrite
 
-def planner_agent(state: ResearchState) -> ResearchState:
-    """
-    Planner node — receives the user's query, extracts the research topic,
-    initializes the state, and determines the initial search strategy.
+from state import ResearchState
+from src.tools import retrieve_document, web_search
 
-    Responsibilities:
-      1. Extract the research topic from the last user message.
-      2. Append a system message acknowledging the topic.
-      3. Initialize the research loop flag so the researcher runs at least once.
 
-    Always routes to the researcher node (deterministic edge).
-    """
-    # 1. Get the latest user message from conversation history
-    last_message = state.get("messages", [])[-1] if state.get("messages") else None # get the last message only, not all history message
+MODEL_NAME : str = "qwen3.5:9b"
+MAX_RESEARCH_ROUNDS = 3
 
-    if not last_message or not last_message.content:
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATA_DIR = PROJECT_ROOT / "data"
+ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
+PLANNER_OUTPUT = ARTIFACT_DIR / "planner_output.json"
+RESEARCHER_OUTPUT = ARTIFACT_DIR / "researcher_output.json"
+EVALUATOR_OUTPUT = ARTIFACT_DIR / "evaluator_output.json"
+RESPONDER_OUTPUT = ARTIFACT_DIR / "responder_output.json"
+
+def _json_safe(value: Any) -> Any:
+    """Convert LangGraph and LangChain objects into JSON-safe values."""
+
+    # Overwrite is a LangGraph runtime update instruction.
+    # Represent it as a marker in diagnostic files.
+    if isinstance(value, Overwrite):
+        return {"__type__": "LangGraph.Overwrite"}
+
+    # Convert LangChain messages into ordinary dictionaries.
+    if isinstance(value, BaseMessage):
         return {
-            "topic": "",
-            "needs_more_research": False,
-            "error": "No user message found in the conversation history.",
+            "type": value.type,
+            "content": _json_safe(value.content),
         }
 
-    user_query = last_message.content.strip()
-
-    if not user_query:
+    if isinstance(value, dict):
         return {
-            "topic": "",
-            "needs_more_research": False,
-            "error": "No user message found in the conversation history.",
+            str(key): _json_safe(item)
+            for key, item in value.items()
         }
 
-    # 2. Extract the research topic from the query.
-    #    We use a simple heuristic: detect if the query is about a specific
-    #    platform/product (like "PulseStack") or a general concept.
-    #    For now, we use the full query as the topic since it's typically
-    #    already focused. In a production system, an LLM would extract
-    #    the core topic more precisely.
-    topic = user_query
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
 
-    # 3. Add an acknowledgment message to the conversation history so the
-    #    user sees that the planner has picked up their request.
-    system_message = {
-        "role": "assistant",
-        "content": f"🔍 Researching topic: \"{topic}\". Gathering information from web and local documents.",
-    }
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
 
-    # 4. Initialize the research loop — set needs_more_research to True
-    #    so the researcher node is guaranteed to run at least once.
-    return {
+    # Fallback for unexpected objects in diagnostic data.
+    return repr(value)
+
+
+def _write_json(path: Path, value: Any) -> None:
+    """Write diagnostic artifacts without affecting graph execution."""
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        safe_value = _json_safe(value)
+
+        path.write_text(
+            json.dumps(
+                safe_value,
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        print(f"[Artifact] Created: {path.resolve()}")
+
+    except Exception as error:
+        print(f"[Artifact] Failed to write {path}: {error}")
+
+
+def _decode_tool_payload(raw_result: Any) -> dict[str, Any]:
+    """Normalize a tool result to a dictionary, accepting JSON strings or dicts."""
+    if isinstance(raw_result, dict):
+        return raw_result
+    if isinstance(raw_result, str):
+        try:
+            parsed = json.loads(raw_result)
+        except json.JSONDecodeError:
+            return {"error": "Tool returned invalid JSON.", "details": raw_result[:500]}
+        return parsed if isinstance(parsed, dict) else {"error": "Tool result was not a JSON object."}
+    return {"error": f"Unsupported tool result type: {type(raw_result).__name__}"}
+
+def _message_content(message: Any) -> str:
+    """Get text content from a LangChain message or message-like dictionary."""
+    content = getattr(message, "content", None)
+    if content is None and isinstance(message, dict):
+        content = message.get("content", "")
+    return content if isinstance(content, str) else ""
+
+def _extract_json_object(content: Any) -> dict[str, Any]: # because all LLM return in json format
+    """Extract the first JSON object from an LLM response."""
+    if not isinstance(content, str):
+        raise ValueError("LLM response content was not text.")
+
+    text = content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("No JSON object found in LLM response.")
+
+    parsed, _ = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(parsed, dict):
+        raise ValueError("LLM response JSON was not an object.")
+    return parsed
+
+def planner_node(state: ResearchState) -> dict[str, Any]:
+    """Initialize a fresh research job while preserving conversation history."""
+    print("Planner node running...")
+    messages = state.get("messages", [])
+    latest_user_message = next(
+        (message for message in reversed(messages) if isinstance(message, HumanMessage)),
+        None,
+    )
+
+    # Accommodate dict-form messages if a caller supplied them directly.
+    if latest_user_message is None:
+        latest_user_message = next(
+            (
+                message
+                for message in reversed(messages)
+                if isinstance(message, dict) and message.get("role") in {"user", "human"}
+            ),
+            None,
+        )
+
+    topic = _message_content(latest_user_message).strip() if latest_user_message else ""
+    if not topic:
+        return {
+            "topic": "",
+            "search_results": Overwrite([]),
+            "documents": Overwrite([]),
+            "sources": Overwrite([]),
+            "research_round": 0,
+            "needs_more_research": False,
+            "answer": "",
+            "error": "No user message found in the conversation history.",
+            "messages": [AIMessage(content="I couldn't find a research question to process.")],
+        }
+
+    output: dict = {
         "topic": topic,
-        "messages": [system_message],
+        "search_results": Overwrite([]),
+        "documents": Overwrite([]),
+        "sources": Overwrite([]),
+        "research_round": 0,
         "needs_more_research": True,
+        "answer": "",
+        "error": None,
+        "messages": [
+            AIMessage(
+                content=(
+                    f'🔍 Researching: "{topic}". I will consult web search and local documents.'
+                )
+            )
+        ],
     }
+    _write_json(PLANNER_OUTPUT, output)
+    return output
 
 
-def research_agent(state: ResearchState) -> ResearchState:
+def research_node(state: ResearchState) -> dict[str, Any]:
     """
     Researcher node — uses an LLM to dynamically decide which tool(s) to call
     (web_search, retrieve_document, or both) based on the research topic and
@@ -81,19 +194,20 @@ def research_agent(state: ResearchState) -> ResearchState:
       4. Ask the LLM whether more research is needed.
       5. Update state with new results and the research loop flag.
     """
-
+    print("Research node running...")
     topic : str = state.get("topic", "")
     existing_search_results : list = state.get("search_results", [])
     existing_documents : list = state.get("documents", [])
+    current_round = state.get("research_round", 0)
 
-
-    # Build the Ollama LLM with tool calling
-    llm = ChatOllama(model="qwen3.5:9b", temperature=0, num_ctx=8192)
-    tools : list = [web_search, retrieve_document] # list the available tools
-    llm_with_tools = llm.bind_tools(tools)
+    if not topic:
+        return {
+            "research_round": current_round + 1,
+            "error": "Research topic is empty.",
+        }
 
     # Build context summary of what we already know
-    search_summary = ""
+    search_summary : str = ""
     if existing_search_results:
         search_summary = "\n".join(
             f"  - {r.get('title', 'Untitled')}: {r.get('url', 'N/A')}"
@@ -123,106 +237,136 @@ Document retrievals ({len(existing_documents)}):
 
 Available tools:
 - web_search(query): Search the internet for relevant, up-to-date information
-- retrieve_document(query): Search local documents for deep, specific content
+- retrieve_document(query): search local Markdown/text knowledge-base files.
 
-Decide which tool(s) to call next. If you already have enough information,
-return an empty tools list and set needs_more_research to false.
-
-Respond in valid JSON format:
-{{
-  "thoughts": "brief reasoning about what to research next",
-  "tools": [
-    {{"name": "web_search", "query": "specific search query"}},
-    {{"name": "retrieve_document", "query": "specific document query"}}
-  ],
-  "needs_more_research": true/false
-}}
-
-If we have sufficient information for a comprehensive answer, set needs_more_research to false
-and provide an empty tools list.
+Choose the tool or tools that would add useful evidence. You may call both.
+Do not call a tool again for a source already represented in the evidence unless
+there is a materially different query. If the evidence is already sufficient,
+do not call any tool. Use the tool schemas directly; do not return a JSON plan.
 """
+    new_search_results: list[dict[str, Any]] = []
+    new_documents: list[dict[str, Any]] = []
+    new_sources: list[str] = []
+    tool_errors: list[str] = []
+
+    known_web_urls = {
+        str(item.get("url"))
+        for item in existing_search_results
+        if item.get("url")
+    }
+    known_document_chunks = {
+        (str(item.get("source")), str(item.get("chunk", item.get("chunk_index", ""))))
+        for item in existing_documents
+    }
+    known_source_refs = set(state.get("sources", []))
+
+    tool_map = {
+        "web_search": web_search,
+        "retrieve_document": retrieve_document,
+    }
 
     try:
+        # Build the Ollama LLM with tool calling
+        llm = ChatOllama(model=MODEL_NAME, temperature=0, num_ctx=8192)
+
         # Call LLM with tool binding
-        response = llm_with_tools.invoke([HumanMessage(content=prompt)])
+        response = llm.bind_tools(list(tool_map.values())).invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "You are a research agent. Select tools only when they add "
+                        "relevant evidence. Do not invent tool results."
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ]
+        )
 
-        # Parse tool calls from the LLM response
-        tool_calls = getattr(response, "tool_calls", [])
-
-        # Execute selected tools
-        search_results = list(existing_search_results)
-        documents = list(existing_documents)
-        sources = list(state.get("sources", []))
-        new_messages = []
-
-        for tool_call in tool_calls:
-            tool_name = tool_call["name"]
-            tool_args = tool_call["args"]
-
-            if tool_name == "web_search":
-                result = web_search.invoke(tool_args)
-                new_messages.append({
-                    "role": "assistant",
-                    "content": f"Called web_search: {tool_args.get('query', '')}",
-                })
-            elif tool_name == "retrieve_document":
-                result = retrieve_document.invoke(tool_args)
-                new_messages.append({
-                    "role": "assistant",
-                    "content": f"Called retrieve_document: {tool_args.get('query', '')}",
-                })
-            else:
+        for tool_call in getattr(response, "tool_calls", []) or []:
+            tool_name = tool_call.get("name", "")
+            tool_args = tool_call.get("args", {})
+            selected_tool = tool_map.get(tool_name)
+            if selected_tool is None:
+                tool_errors.append(f"Model requested unknown tool: {tool_name}")
                 continue
 
-            # Parse the tool result and accumulate
             try:
-                data = json.loads(result)
-                if "results" in data:
-                    for item in data["results"]:
-                        if "url" in item:
-                            search_results.append(item)
-                            sources.append(item.get("url", ""))
-                        elif "source" in item:
-                            documents.append(item)
-                            sources.append(f"data/{item['source']}")
-            except (json.JSONDecodeError, TypeError):
-                pass
+                raw_result = selected_tool.invoke(tool_args)
+                payload = _decode_tool_payload(raw_result)
+            except Exception as error:
+                tool_errors.append(f"{tool_name} failed: {error}")
+                continue
 
-        # Determine if more research is needed
-        needs_more_research = True
-        if tool_calls:
-            # If LLM returned tool calls, it likely wants more research
-            needs_more_research = True
-        else:
-            # LLM returned no tool calls — it thinks we have enough info
-            needs_more_research = False
+            if payload.get("error"):
+                detail = payload.get("details")
+                suffix = f" ({detail})" if detail else ""
+                tool_errors.append(f"{tool_name}: {payload['error']}{suffix}")
+                continue
 
-        # Add a summary message
-        new_messages.append({
-            "role": "assistant",
-            "content": f"Research update: {len(search_results)} web results, {len(documents)} documents found.",
-        })
+            for item in payload.get("results", []):
+                if not isinstance(item, dict):
+                    continue
 
-        return {
-            "search_results": search_results,
-            "documents": documents,
-            "sources": sources,
-            "messages": new_messages,
-            "needs_more_research": needs_more_research,
-        }
+                if tool_name == "web_search":
+                    url = item.get("url")
+                    if not url or str(url) in known_web_urls:
+                        continue
+                    normalized = {
+                        "title": item.get("title") or "Untitled",
+                        "url": str(url),
+                        "snippet": item.get("snippet") or item.get("content") or "",
+                        "score": item.get("score"),
+                        "published_date": item.get("published_date"),
+                    }
+                    new_search_results.append(normalized)
+                    known_web_urls.add(str(url))
+                    source_ref = str(url)
+                else:
+                    source = item.get("source")
+                    chunk = item.get("chunk", item.get("chunk_index", ""))
+                    identity = (str(source), str(chunk))
+                    if not source or identity in known_document_chunks:
+                        continue
+                    normalized = {
+                        "source": str(source),
+                        "chunk": chunk,
+                        "content": item.get("content") or "",
+                        "score": item.get("score"),
+                    }
+                    new_documents.append(normalized)
+                    known_document_chunks.add(identity)
+                    source_ref = f"data/{source}"
+
+                if source_ref not in known_source_refs:
+                    new_sources.append(source_ref)
+                    known_source_refs.add(source_ref)
 
     except Exception as error:
-        return {
-            "search_results": existing_search_results,
-            "documents": existing_documents,
-            "sources": list(state.get("sources", [])),
-            "error": f"Research failed: {str(error)}",
-            "needs_more_research": False,
-            "messages": [{"role": "assistant", "content": f"Error during research: {error}"}],
-        }
+        tool_errors.append(f"Research model failed: {error}")
+
+    error_message = "; ".join(tool_errors) if tool_errors else None
+    output : dict = {
+        "search_results": new_search_results,
+        "documents": new_documents,
+        "sources": new_sources,
+        "research_round": current_round + 1,
+        "error": error_message,
+        "messages": [
+            AIMessage(
+                content=(
+                    f"Research round {current_round + 1}: added "
+                    f"{len(new_search_results)} web results and "
+                    f"{len(new_documents)} document chunks."
+                )
+            )
+        ],
+    }
+    _write_json(RESEARCHER_OUTPUT, output)
+    return output
 
 
-def evaluator_agent(state: ResearchState) -> ResearchState:
+
+def evaluator_node(state: ResearchState) -> dict[str, Any]:
     """
     Evaluator node — decides whether the collected research is sufficient
     to answer the user's query, or whether more research is needed.
@@ -232,28 +376,29 @@ def evaluator_agent(state: ResearchState) -> ResearchState:
       2. Ask the LLM to evaluate the quality and completeness of the research.
       3. Return updated state with the decision.
     """
+    print("Evaluator node running...")
 
     topic = state.get("topic", "")
     search_results = state.get("search_results", [])
     documents = state.get("documents", [])
+    research_round = state.get("research_round", 0)
 
-    search_summary = ""
-    if search_results:
-        search_summary = "\n".join(
-            f"  - {r.get('title', 'Untitled')}: {r.get('snippet', r.get('content', 'No snippet'))[:200]}"
-            for r in search_results[-10:]
-        )
-    else:
-        search_summary = "  (none)"
+    if research_round >= MAX_RESEARCH_ROUNDS:
+        reasoning = f"Reached the maximum of {MAX_RESEARCH_ROUNDS} research rounds." 
+        return {
+            "needs_more_research": False,
+            "messages": [AIMessage(content=f"📊 Evaluation: {reasoning} Proceeding with available evidence.")]
+        }
 
-    doc_summary = ""
-    if documents:
-        doc_summary = "\n".join(
-            f"  - {d.get('source', 'Unknown')} (chunk {d.get('chunk', 'N/A')}): {d.get('content', '')[:200]}"
-            for d in documents[-10:]
-        )
-    else:
-        doc_summary = "  (none)"
+    search_summary = "\n".join(
+        f'- {item.get("title", "Untitled")}: {item.get("snippet", "")[:250]}'
+        for item in search_results[-10:]
+    ) or "(none)"
+    document_summary = "\n".join(
+        f'- {item.get("source", "Unknown")} (chunk {item.get("chunk", "N/A")}): '
+        f'{item.get("content", "")[:250]}'
+        for item in documents[-10:]
+    ) or "(none)"
 
     prompt = f"""\
 You are a research evaluator. The user wants to research: "{topic}"
@@ -264,51 +409,62 @@ Web search results ({len(search_results)}):
 {search_summary}
 
 Local documents ({len(documents)}):
-{doc_summary}
+{document_summary}
 
-Evaluate whether the collected information is sufficient to provide a comprehensive,
-well-sourced answer to the user's research topic.
+Decide whether the evidence is relevant, sufficiently diverse, and adequate
+for a useful answer. A large number of weak or repetitive results is not enough.
+If the evidence is insufficient and another search could reasonably improve it,
+set sufficient to false. If no evidence was found, set sufficient to false.
 
-Respond in valid JSON format:
+Return one JSON object only:
 {{
-  "sufficient": true/false,
-  "reasoning": "brief explanation of your assessment"
+  "sufficient": true,
+  "reasoning": "brief explanation"
 }}
-
-Set "sufficient" to true only if you believe we have enough diverse and relevant
-information to answer the query thoroughly. Otherwise, set it to false.
 """
 
     try:
-        llm = ChatOllama(model="qwen3.5:9b", temperature=0, num_ctx=8192)
-        response = llm.invoke([HumanMessage(content=prompt)])
-        content = response.content.strip()
-
-        try:
-            eval_result = json.loads(content)
-            sufficient = eval_result.get("sufficient", False)
-            reasoning = eval_result.get("reasoning", "Unknown")
-        except (json.JSONDecodeError, KeyError):
-            sufficient = False
-            reasoning = "Could not parse evaluation response"
-
-        return {
-            "needs_more_research": not sufficient,
-            "messages": [{
-                "role": "assistant",
-                "content": f"📊 Research evaluation: {'Sufficient' if sufficient else 'More research needed'} — {reasoning}"
-            }],
-        }
+        llm = ChatOllama(model=MODEL_NAME, temperature=0, num_ctx=8192)
+        response = llm.invoke(
+            [
+                SystemMessage(content="You evaluate research evidence objectively."),
+                HumanMessage(content=prompt),
+            ]
+        )
+        evaluation = _extract_json_object(response.content)
+        sufficient = bool(evaluation.get("sufficient", False))
+        reasoning = str(evaluation.get("reasoning", "No reasoning supplied."))
+        needs_more_research = not sufficient
+        evaluation_error = None
 
     except Exception as error:
-        return {
-            "error": f"Evaluation failed: {str(error)}",
-            "needs_more_research": False,
-            "messages": [{"role": "assistant", "content": f"Error during evaluation: {error}"}],
-        }
+        # Do not loop forever because the evaluator returned malformed output.
+        # Let the responder produce a caveated answer from the available evidence.
+        sufficient = False
+        needs_more_research = False
+        reasoning = f"Could not evaluate evidence reliably: {error}"
+        evaluation_error = str(error)
 
+    if research_round >= MAX_RESEARCH_ROUNDS:
+        needs_more_research = False
+    
+    existing_error = state.get("error")
+    combined_error = "; ".join(
+        item for item in [existing_error, evaluation_error] if item
+    ) or None
 
-def responder_agent(state: ResearchState) -> ResearchState:
+    output : dict = {
+        "needs_more_research": needs_more_research,
+        "error": combined_error,
+        "messages": [AIMessage(content=(
+                    f"📊 Research evaluation: "
+                    f"{'Sufficient' if sufficient else 'Insufficient'} — {reasoning}"
+                ))],
+    }
+    _write_json(EVALUATOR_OUTPUT, output)
+    return output
+
+def responder_node(state: ResearchState) -> dict[str, Any]:
     """
     Responder node — synthesizes all collected research into a coherent,
     well-sourced answer for the user.
@@ -318,96 +474,102 @@ def responder_agent(state: ResearchState) -> ResearchState:
       2. Use the LLM to synthesize a comprehensive answer.
       3. Include source citations in the response.
     """
+    print("Responder node running...")
 
     topic = state.get("topic", "")
     search_results = state.get("search_results", [])
     documents = state.get("documents", [])
     sources = state.get("sources", [])
 
-    web_section = ""
-    if search_results:
-        web_section = "WEB SEARCH RESULTS:\n" + "\n".join(
-            f"[{i+1}] {r.get('title', 'Untitled')}\n    URL: {r.get('url', 'N/A')}\n    Snippet: {r.get('snippet', r.get('content', 'No snippet'))[:300]}\n"
-            for i, r in enumerate(search_results)
+    evidence_blocks: list[str] = []
+    source_number = 0
+
+    for item in search_results:
+        source_number += 1
+        evidence_blocks.append(
+            f"[{source_number}] WEB SOURCE\n"
+            f"Title: {item.get('title', 'Untitled')}\n"
+            f"URL: {item.get('url', 'N/A')}\n"
+            f"Published date: {item.get('published_date' or 'N/A')}\n"
+            f"Evidence: {item.get('snippet', item.get('content', ''))[:1200]}\n" # max char 1200
         )
 
-    doc_section = ""
-    if documents:
-        doc_section = "\nLOCAL DOCUMENTS:\n" + "\n".join(
-            f"[{i+1}] Source: {d.get('source', 'Unknown')} (chunk {d.get('chunk', 'N/A')})\n    Content: {d.get('content', '')[:500]}\n"
-            for i, d in enumerate(documents)
+    for item in documents:
+        source_number += 1
+        evidence_blocks.append(
+            f"[{source_number}] LOCAL DOCUMENT\n"
+            f"File: {item.get('source', 'Unknown')}\n"
+            f"Chunk: {item.get('chunk', 'N/A')}\n"
+            f"Evidence: {item.get('content', '')[:1600]}"
         )
 
-    sources_section = ""
-    if sources:
-        sources_section = f"\nSOURCES ({len(sources)}):\n" + "\n".join(f"  - {s}" for s in sources)
+    evidence_text = "\n\n".join(evidence_blocks) or "No research evidence was retrieved."
+    error_text = state.get("error") or "None reported."
 
     prompt = f"""\
-You are a research assistant. The user asked: "{topic}"
+Answer the user's research question: "{topic}"
 
 You have gathered the following research:
 
-{web_section}
-{doc_section}
-{sources_section}
+Collected evidence:
+{evidence_text}
 
-If no research was found, acknowledge that and provide a helpful response.
+Operational errors or limitations:
+{error_text}
 
-Please synthesize all the collected research into a comprehensive, well-organized
-answer. Your response should:
-
-1. Start with a clear, direct answer to the user's question.
-2. Organize information into logical sections with headings.
-3. Cite sources using numbered references [1], [2], etc.
-4. End with a "Sources" section listing all URLs and document references.
-5. Note any gaps or areas where more research would be helpful.
-
-Respond in Markdown format.
+Write a clear, well-organized answer in Markdown. Requirements:
+1. Start with a direct answer to the question.
+2. Organize the explanation into useful sections.
+3. Cite factual claims using the exact numbered references above, e.g. [1].
+4. Do not invent references, URLs, document contents, dates, or facts.
+5. Include a Sources section listing the exact URL or local file for each citation.
+6. Distinguish supported facts from reasonable interpretation.
+7. If evidence is missing or weak, state the limitation instead of pretending
+   the research is comprehensive.
 """
 
     try:
-        llm = ChatOllama(model="qwen3.5:9b", temperature=0.3, num_ctx=16384)
-        response = llm.invoke([HumanMessage(content=prompt)])
-
-        final_answer = response.content
-
-        return {
-            "messages": [{"role": "assistant", "content": final_answer}],
-        }
-
+        llm = ChatOllama(model=MODEL_NAME, temperature=0.2, num_ctx=16384)
+        response = llm.invoke([
+            SystemMessage(content="You are a careful research synthesizer. Ground every factual claim in the supplied evidence."),
+            HumanMessage(content=prompt),
+        ])
+        final_answer = _message_content(response).strip()
+        if not final_answer:
+            final_answer = "I couldn't generate an answer from the available research evidence."
     except Exception as error:
-        return {
-            "error": f"Response generation failed: {str(error)}",
-            "messages": [{"role": "assistant", "content": f"I encountered an error while generating the final answer: {error}"}],
-        }
+        final_answer = (
+            "I gathered the available research, but answer generation failed.\n\n"
+            f"Error: {error}"
+        )
+
+    output : dict = {
+        "answer": final_answer,
+        "messages": [AIMessage(content=final_answer)],
+    }
+    _write_json(RESPONDER_OUTPUT, output)
+    return output
+
 
 
 def tools():
     """Return the list of available tools for the research agent."""
     return [web_search, retrieve_document]
 
-
-def main():
-    """
-    Interactive CLI mode for the Research Assistant Agent.
-
-    Usage:
-        python main.py               # Interactive mode
-        python main.py --demo         # Run built-in demo
-    """
-
+def build_graph():
     # Build the LangGraph graph
     graph_builder = StateGraph(ResearchState)
 
     # Add nodes
-    graph_builder.add_node("planner", planner_agent)
-    graph_builder.add_node("researcher", research_agent)
-    graph_builder.add_node("evaluator", evaluator_agent)
-    graph_builder.add_node("responder", responder_agent)
+    graph_builder.add_node("planner", planner_node)
+    graph_builder.add_node("researcher", research_node)
+    graph_builder.add_node("evaluator", evaluator_node)
+    graph_builder.add_node("responder", responder_node)
 
     # Add edges
     graph_builder.add_edge(START, "planner")
     graph_builder.add_edge("planner", "researcher")
+    # graph_builder.add_edge("planner", "responder")
     graph_builder.add_edge("researcher", "evaluator")
 
     # Conditional edge: evaluator -> researcher (if more research needed) or responder (if sufficient)
@@ -425,41 +587,39 @@ def main():
     # Final edge
     graph_builder.add_edge("responder", END)
 
-    # Compile the graph with memory checkpointer
-    memory = MemorySaver()
-    graph = graph_builder.compile(checkpointer=memory)
+    return graph_builder.compile(checkpointer=MemorySaver())
 
-    # Parse CLI arguments
-    parser = argparse.ArgumentParser(description="Research Assistant Agent")
-    parser.add_argument("--demo", action="store_true", help="Run built-in demo")
+
+def main() -> None:
+    """
+    Interactive CLI mode for the Research Assistant Agent.
+
+    Usage:
+        python main.py               # Interactive mode
+        python main.py --demo         # Run built-in demo
+    """
+    parser = argparse.ArgumentParser(description="LangGraph Research Assistant")
+    parser.add_argument("--demo", action="store_true", help="Run a built in demo query")
     args = parser.parse_args()
+
+    graph = build_graph()
+    thread_id = "demo-thread" if args.demo else "main-thread"
+    config = {"configurable": {"thread_id": thread_id}}
 
     if args.demo:
         # Demo: run with a sample query
-        config = {"configurable": {"thread_id": "demo-thread"}}
         user_query = "Tell me about PulseStack's authentication and rate limiting features"
         print(f"🔍 Demo: Researching '{user_query}'\n")
-        result = graph.invoke({"messages": [("user", user_query)]}, config=config)
-
-        # Print the final answer
-        for msg in result.get("messages", []):
-            if msg.get("role") == "assistant":
-                print(f"\n{'='*60}")
-                print(f"📝 Final Answer:")
-                print(f"{'='*60}")
-                print(msg["content"])
-                print(f"{'='*60}")
+        result = graph.invoke({"messages": [HumanMessage(content=user_query)]}, config=config)
+        print(result.get("answer", "No answer was produced."))
         return
 
     # Interactive mode
     print("=" * 60)
     print("  Research Assistant Agent — Powered by LangGraph + Ollama")
-    print("  Model: qwen3.5:9b")
+    print(f"  Model:{MODEL_NAME}")
     print("  Type 'quit' or 'exit' to stop")
     print("=" * 60)
-
-    thread_id = "main-thread"
-    config = {"configurable": {"thread_id": thread_id}}
 
     while True:
         try:
@@ -476,20 +636,16 @@ def main():
 
         print("\n🔍 Researching...\n")
         try:
-            result = graph.invoke({"messages": [("user", user_query)]}, config=config)
+            result = graph.invoke(
+                {"messages": [HumanMessage(content=user_query)]},
+                config=config,
+            )
 
-            # Print the final answer (last assistant message)
-            for msg in result.get("messages", []):
-                if msg.get("role") == "assistant":
-                    content = msg["content"]
-                    # Skip intermediate research messages, show only the final answer
-                    if "Researching topic" in content or "Research update:" in content or "Research evaluation:" in content:
-                        continue
-                    print(f"\n{'='*60}")
-                    print(f"📝 Answer:")
-                    print(f"{'='*60}")
-                    print(content)
-                    print(f"{'='*60}")
+            print("\n" + "=" * 60)
+            print("📝 Answer")
+            print("=" * 60)
+            print(result.get("answer", "No answer was produced."))
+            print("=" * 60)
 
         except Exception as error:
             print(f"\n❌ Error: {error}")

@@ -3,7 +3,7 @@
 import json
 import pytest
 from unittest.mock import patch, MagicMock
-from main import evaluator_agent, responder_agent
+from main import evaluator_node, responder_node
 from langchain_core.messages import AIMessage
 
 
@@ -45,7 +45,7 @@ class TestEvaluatorAgent:
                 search_results=[{"title": "Result 1", "url": "http://example.com", "content": "relevant info"}],
                 documents=[{"source": "doc.md", "content": "relevant info"}],
             )
-            result = evaluator_agent(state)
+            result = evaluator_node(state)
         assert result["needs_more_research"] is False
         assert "Research evaluation" in result["messages"][0]["content"]
 
@@ -59,7 +59,7 @@ class TestEvaluatorAgent:
         mock_llm.invoke.return_value = mock_response
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="PulseStack pricing")
-            result = evaluator_agent(state)
+            result = evaluator_node(state)
         assert result["needs_more_research"] is True
 
     def test_empty_research(self):
@@ -72,7 +72,7 @@ class TestEvaluatorAgent:
         mock_llm.invoke.return_value = mock_response
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = evaluator_agent(state)
+            result = evaluator_node(state)
         assert result["needs_more_research"] is True
 
     def test_json_parsing_failure(self):
@@ -82,7 +82,7 @@ class TestEvaluatorAgent:
         mock_llm.invoke.return_value = mock_response
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = evaluator_agent(state)
+            result = evaluator_node(state)
         assert result["needs_more_research"] is True
 
     def test_error_handling(self):
@@ -91,7 +91,7 @@ class TestEvaluatorAgent:
         mock_llm.invoke.side_effect = Exception("Ollama connection failed")
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = evaluator_agent(state)
+            result = evaluator_node(state)
         assert "error" in result
         assert "Evaluation failed" in result["error"]
         assert result["needs_more_research"] is False
@@ -112,7 +112,7 @@ class TestResponderAgent:
                 documents=[{"source": "doc.md", "chunk": 0, "content": "content"}],
                 sources=["http://f.com", "data/doc.md"],
             )
-            result = responder_agent(state)
+            result = responder_node(state)
         assert len(result["messages"]) == 1
         assert result["messages"][0]["role"] == "assistant"
         assert "PulseStack Overview" in result["messages"][0]["content"]
@@ -124,7 +124,7 @@ class TestResponderAgent:
         mock_llm.invoke.return_value = mock_response
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="obscure topic xyz")
-            result = responder_agent(state)
+            result = responder_node(state)
         assert len(result["messages"]) == 1
         assert result["messages"][0]["role"] == "assistant"
 
@@ -134,7 +134,7 @@ class TestResponderAgent:
         mock_llm.invoke.side_effect = Exception("Ollama timeout")
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = responder_agent(state)
+            result = responder_node(state)
         assert "error" in result
         assert "Response generation failed" in result["error"]
         assert "messages" in result
@@ -147,5 +147,5 @@ class TestResponderAgent:
         mock_llm.invoke.return_value = mock_response
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = responder_agent(state)
+            result = responder_node(state)
         assert "messages" in result

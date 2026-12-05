@@ -1,32 +1,12 @@
-[
-  {
-    "source": "document.md",
-    "chunk": 5,
-    "content": "3. rate limits",
-    "score": 1.0
-  },
-  {
-    "source": "rate_limits.txt",
-    "chunk": 0,
-    "content": "# api rate limits",
-    "score": 0.7556
-  },
-  {
-    "source": "rate_limits.txt",
-    "chunk": 1,
-    "content": "to protect platform stability, pulsestack enforces per-minute request rate limits per api key across all rest endpoints.",
-    "score": 0.2956
-  },
-  {
-    "source": "document.md",
-    "chunk": 6,
-    "content": "the standard rate limit is 100 requests per minute.\nrequests exceeding the rate limit return http 429.",
-    "score": 0.1501
-  },
-  {
-    "source": "rate_limits.txt",
-    "chunk": 3,
-    "content": "## exceeding the rate limit\n- every api response includes `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset` headers.\n- if you exceed the rate limit, the api rejects the request with http status code `429 too many requests` and returns a `retry-after` header specifying how many seconds to wait before retrying.\n- sustained traffic exceeding twice the allowed rate limit for more than 10 consecutive minutes triggers an automatic 15-minute cooldown block on the offending key.",
-    "score": 0.1054
-  }
-]
+{
+  "query": "LangGraph definition documentation",
+  "source_type": "local_document",
+  "results": [
+    {
+      "source": "document.md",
+      "chunk": 0,
+      "content": "Developer Platform Documentation",
+      "score": 0.4867
+    }
+  ]
+}

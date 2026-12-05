@@ -11,13 +11,10 @@ from operator import add
 
 
 class ResearchState(TypedDict):
-    """
-    Shared state for the research agent graph.
+    """State shared by all graph nodes.
 
-    Each field uses an annotation that tells LangGraph how to merge updates:
-      - add_messages: Appends new messages to the conversation history
-      - operator.add: Concatenates lists (search results, documents, sources)
-      - No annotation: Overwrites with the latest value (topic, error, needs_more_research)
+    Conversation messages persist across turns. Research evidence is reset by
+    the planner for each new user request, then accumulated by the reducers.
     """
 
     # ── Conversation History ──────────────────────────────────────
@@ -44,7 +41,11 @@ class ResearchState(TypedDict):
     # ── Control Flow ──────────────────────────────────────────────
     # Flag set by the researcher node to indicate whether more research
     # is needed. Used in a conditional edge to loop back or proceed.
+    research_round : int
     needs_more_research: bool
+
+    # Final user facing response
+    answer : str
 
     # ── Error Handling ────────────────────────────────────────────
     # Captures any error messages so the agent can respond gracefully

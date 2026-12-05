@@ -1,7 +1,7 @@
 """Tests for the planner_agent node."""
 
 import pytest
-from main import planner_agent
+from main import planner_node
 from langchain_core.messages import HumanMessage
 
 
@@ -26,7 +26,7 @@ class TestPlannerAgent:
     def test_normal_query(self):
         """Planner extracts topic, sets needs_more_research, adds acknowledgment."""
         state = make_state([HumanMessage(content="Tell me about authentication")])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert result["topic"] == "Tell me about authentication"
         assert result["needs_more_research"] is True
@@ -36,7 +36,7 @@ class TestPlannerAgent:
     def test_empty_messages(self):
         """Planner returns error when no messages exist."""
         state = make_state([])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert result["topic"] == ""
         assert result["needs_more_research"] is False
@@ -45,7 +45,7 @@ class TestPlannerAgent:
     def test_empty_content_message(self):
         """Planner returns error when message has no content."""
         state = make_state([HumanMessage(content="")])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert result["topic"] == ""
         assert result["needs_more_research"] is False
@@ -54,7 +54,7 @@ class TestPlannerAgent:
     def test_whitespace_only_message(self):
         """Planner returns error when message is only whitespace."""
         state = make_state([HumanMessage(content="   \n  ")])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert result["topic"] == ""
         assert result["needs_more_research"] is False
@@ -66,7 +66,7 @@ class TestPlannerAgent:
             HumanMessage(content="What is PulseStack?"),
             HumanMessage(content="Tell me about authentication"),
         ])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert result["topic"] == "Tell me about authentication"
         assert result["needs_more_research"] is True
@@ -74,7 +74,7 @@ class TestPlannerAgent:
     def test_all_expected_keys_present(self):
         """Planner returns all keys it is responsible for setting."""
         state = make_state([HumanMessage(content="test query")])
-        result = planner_agent(state)
+        result = planner_node(state)
 
         assert "topic" in result
         assert "messages" in result

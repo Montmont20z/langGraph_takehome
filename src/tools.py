@@ -1,230 +1,221 @@
+"""External web search and local TF-IDF document retrieval tools."""
+
 import json
 import os
 import re
-
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
+
 from dotenv import load_dotenv
-from tavily import TavilyClient
+from langchain_core.tools import tool
+from scipy.sparse import spmatrix
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from scipy.sparse import spmatrix  # or csr_matrix
-from langchain_core.tools import tool
+from tavily import TavilyClient
 
 load_dotenv()
 
-TOP_K : int = 5 # how many result to retrieve in doc retrieve
+TOP_K: int = 5
 
-# tools.py is located inside src/
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+# tools.py is inside src/; the data and artifacts directories are at project root.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_ROOT / "data"
+ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
+WEB_SEARCH_OUTPUT = ARTIFACT_DIR / "web_search_output.json"
+INDEX_DOC_OUTPUT = ARTIFACT_DIR / "index_output.json"
+DOC_SEARCH_OUTPUT = ARTIFACT_DIR / "doc_search_output.json"
 
-WEB_SEARCH_OUTPUT = "artifacts/web_search_output.json"
-INDEX_DOC_OUTPUT= "artifacts/index_output.json"
-DOC_SEARCH_OUTPUT = "artifacts/doc_search_output.json"
+
+def _write_json(path: Path, value: Any) -> None:
+    """Write a diagnostic artifact without failing the actual tool call."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(value, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError:
+        # Artifacts are diagnostic only; a write failure should not discard
+        # otherwise successful search/retrieval results.
+        pass
+
 
 @tool
 def web_search(query: str) -> str:
-    """
-    Search the internet for relevant research information. 
+    """Search the web with Tavily and return titles, URLs, snippets and scores."""
+    query = query.strip()
+    if not query:
+        return json.dumps({"error": "Search query cannot be empty."})
 
-    Returns search results containing titles, URLs,
-    content snippets, and relevance scores.
-    """
-    # use tavily search 
-
-    # validation
-    if not query.strip():
-        return json.dumps({"error": "search query cannot be empty"})
-
-    api_key : str|None = os.getenv("TAVILY_API_KEY")
-
+    api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
         return json.dumps({"error": "TAVILY_API_KEY is not configured."})
 
     try:
         client = TavilyClient(api_key=api_key)
-
         response = client.search(
             query=query,
-            search_depth="basic", # basic search for now
+            search_depth="basic",
             max_results=5,
             include_answer=False,
             include_raw_content=False,
         )
 
-        sources = []
+        results = []
+        for item in response.get("results", []):
+            results.append(
+                {
+                    "title": item.get("title") or "Untitled",
+                    "url": item.get("url"),
+                    "snippet": item.get("content") or "",
+                    "score": item.get("score"),
+                    "published_date": item.get("published_date"),
+                }
+            )
 
-        for result in response.get("results", []):
-            sources.append({
-                "title": result.get("title"),
-                "url": result.get("url"),
-                "content": result.get("content"),
-                "score": result.get("score"),
-                "published_date": result.get("published_date"),
-            })
+        payload = {
+            "query": query,
+            "source_type": "web",
+            "results": results,
+        }
+        _write_json(WEB_SEARCH_OUTPUT, payload)
+        return json.dumps(payload, ensure_ascii=False)
 
-        output_path = Path(WEB_SEARCH_OUTPUT)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(WEB_SEARCH_OUTPUT, "w", encoding="utf-8") as file:
-            json.dump(sources, file, indent=2, ensure_ascii=False)
-
+    except Exception as error:
         return json.dumps(
             {
-                "query": query,
-                "source_type": "web",
-                "results": sources,    
+                "error": "Web search failed.",
+                "details": str(error),
             },
             ensure_ascii=False,
-            indent=2,
         )
 
 
-    except Exception as error:
-        return json.dumps({
-            "error": "Web search failed.",
-            "details": str(error),
-        })
-
 @lru_cache(maxsize=1)
-def build_document_index() -> tuple[list[dict[str, Any]], TfidfVectorizer|None, spmatrix|None]:
+def build_document_index() -> tuple[
+    list[dict[str, Any]], TfidfVectorizer | None, spmatrix | None
+]:
+    """Load Markdown/text files and build a cached TF-IDF index.
+
+    The cache is process-local. Restart the application after changing the
+    local knowledge base, or call build_document_index.cache_clear().
     """
-    Load local documents and build a TF-IDF index.
+    documents: list[dict[str, Any]] = []
 
-    The index is cached so we don't need to rebuild it
-    every time the agent calls this tool.
-    """
+    if not DATA_DIR.exists():
+        return [], None, None
 
-    # retrieve local document
-    documents = []
-
-    for filepath in DATA_DIR.rglob("*"):
-        if filepath.suffix.lower() not in {".md", ".txt"}:
+    for filepath in sorted(DATA_DIR.rglob("*")):
+        if not filepath.is_file() or filepath.suffix.lower() not in {".md", ".txt"}:
             continue
 
-        try: 
+        try:
             text = filepath.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
 
-        # split document into paragraph, then chunk
-        paragraphs : list = re.split(r"\n\s*\n", text)
-    
+        # Split on blank lines. Keep original casing for readable evidence;
+        # TfidfVectorizer lowercases text by default when constructing vectors.
+        paragraphs = re.split(r"\n\s*\n", text)
         for chunk_index, paragraph in enumerate(paragraphs):
-            paragraph = paragraph.strip()
-
-            if not paragraph:
+            content = paragraph.strip()
+            if not content:
                 continue
 
-            documents.append({
-                "source": str(filepath.relative_to(DATA_DIR)),
-                "chunk_index": chunk_index,
-                "content": paragraph.lower(),
-            })
+            documents.append(
+                {
+                    "source": str(filepath.relative_to(DATA_DIR)),
+                    "chunk_index": chunk_index,
+                    "content": content,
+                }
+            )
 
     if not documents:
         return [], None, None
 
-    output_path = Path(INDEX_DOC_OUTPUT)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(INDEX_DOC_OUTPUT, "w", encoding="utf-8") as file:
-        json.dump(documents, file, indent=2, ensure_ascii=False)
-
-
-    # build the index
-    corpus = [
-        document["content"]
-        for document in documents
-    ]
-
     vectorizer = TfidfVectorizer(
         stop_words="english", # filter out the, is, and, in
-        ngram_range=(1,2), # group words into 1 word min, 2 word max as single token
+        ngram_range=(1, 2),  # group words into 1 word min, 2 word max as single token
     )
-    document_vector = vectorizer.fit_transform(corpus)
 
-    return documents, vectorizer, document_vector        
+    try:
+        document_vectors = vectorizer.fit_transform(
+            [document["content"] for document in documents]
+        )
+    except ValueError:
+        # For example, every chunk may be empty after tokenization/stop-word
+        # filtering. Treat that as an empty index rather than crashing a tool.
+        return [], None, None
+
+    _write_json(INDEX_DOC_OUTPUT, documents)
+    return documents, vectorizer, document_vectors
 
 
 @tool
 def retrieve_document(query: str) -> str:
-    """
-    Search local Markdown and text documents using TF-IDF.
-
-    Returns the most relevant document chunks,
-    including their source file and relevance score.
-    """
-
-    if not query.strip():
+    """Retrieve the most relevant chunks from local Markdown/text files using TF-IDF."""
+    query = query.strip()
+    if not query:
         return json.dumps({"error": "Query cannot be empty."})
 
     try:
         documents, vectorizer, document_vectors = build_document_index()
-
         if not documents or vectorizer is None or document_vectors is None:
-            return json.dumps({
-                "error": "No documents found in the data directory."
-            })
+            return json.dumps(
+                {"error": "No indexable documents found in the data directory."}
+            )
 
-        # Convert user query into a TF-IDF vector.
-        query_vector = vectorizer.transform([query.lower()])
-
+        query_vector = vectorizer.transform([query])
         if query_vector.getnnz() == 0:
-            return json.dumps({
-                "query": query,
-                "results": [],
-                "message": "No matching terms found in the document index.",
-            })
+            return json.dumps(
+                {
+                    "query": query,
+                    "source_type": "local_document",
+                    "results": [],
+                    "message": "No matching terms found in the document index.",
+                },
+                ensure_ascii=False,
+            )
 
-        # Calculate cosine similarity against all chunks.
-        scores = cosine_similarity(
-            query_vector,
-            document_vectors
-        ).flatten()
-
-        # Sort chunks by similarity, highest first.
+        scores = cosine_similarity(query_vector, document_vectors).flatten()
         ranked_indices = sorted(
             range(len(scores)),
-            key=lambda i: float(scores[i]),
-            reverse=True
+            key=lambda index: float(scores[index]),
+            reverse=True,
         )
 
         results = []
-
         for index in ranked_indices[:TOP_K]:
-
             score = float(scores[index])
-
             if score <= 0:
                 continue
 
             document = documents[index]
+            results.append(
+                {
+                    "source": document["source"],
+                    "chunk": document["chunk_index"],
+                    "content": document["content"],
+                    "score": round(score, 4),
+                }
+            )
 
-            results.append({
-                "source": document["source"],
-                "chunk": document["chunk_index"],
-                "content": document["content"],
-                "score": round(score, 4),
-            })
-
-        output_path = Path(DOC_SEARCH_OUTPUT)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(DOC_SEARCH_OUTPUT, "w", encoding="utf-8") as file:
-            json.dump(results, file, indent=2, ensure_ascii=False)
-
-
-        return json.dumps({
+        payload = {
             "query": query,
             "source_type": "local_document",
             "results": results,
-        }, ensure_ascii=False, indent=2)
+        }
+        _write_json(DOC_SEARCH_OUTPUT, payload)
+        return json.dumps(payload, ensure_ascii=False)
 
     except Exception as error:
-        return json.dumps({
-            "error": "Document retrieval failed.",
-            "details": str(error),
-        })
-        
+        return json.dumps(
+            {
+                "error": "Document retrieval failed.",
+                "details": str(error),
+            },
+            ensure_ascii=False,
+        )
 
 
-    

@@ -3,7 +3,7 @@
 import json
 import pytest
 from unittest.mock import patch, MagicMock
-from main import research_agent
+from main import research_node
 from langchain_core.messages import AIMessage
 
 
@@ -58,7 +58,7 @@ class TestResearchAgent:
         mock_llm, mock_bind = self._make_mock_llm(tool_calls)
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="Tell me about PulseStack authentication")
-            result = research_agent(state)
+            result = research_node(state)
         assert result["needs_more_research"] is True
         assert len(result["messages"]) >= 1
 
@@ -68,7 +68,7 @@ class TestResearchAgent:
         mock_llm, mock_bind = self._make_mock_llm(tool_calls)
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="What are the rate limits?")
-            result = research_agent(state)
+            result = research_node(state)
         assert result["needs_more_research"] is True
 
     def test_calls_both_tools(self):
@@ -94,7 +94,7 @@ class TestResearchAgent:
             with patch("src.tools.web_search", mock_web):
                 with patch("src.tools.retrieve_document", mock_doc):
                     state = make_state(topic="Tell me about PulseStack pricing")
-                    result = research_agent(state)
+                    result = research_node(state)
         assert result["needs_more_research"] is True
         assert mock_web.invoke.call_count == 1
         assert mock_doc.invoke.call_count == 1
@@ -108,7 +108,7 @@ class TestResearchAgent:
                 search_results=[{"title": "Result 1", "url": "http://example.com"}],
                 documents=[{"source": "doc.md", "content": "relevant info"}],
             )
-            result = research_agent(state)
+            result = research_node(state)
         assert result["needs_more_research"] is False
 
     def test_error_handling(self):
@@ -116,7 +116,7 @@ class TestResearchAgent:
         mock_llm, mock_bind = self._make_mock_llm(raise_error=True)
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = research_agent(state)
+            result = research_node(state)
         assert "error" in result
         assert "Research failed" in result["error"]
         assert result["needs_more_research"] is False
@@ -135,7 +135,7 @@ class TestResearchAgent:
             with patch("src.tools.retrieve_document", mock_retrieve):
                 existing = {"source": "old.md", "chunk": 0, "content": "old", "score": 0.7}
                 state = make_state(topic="test topic", documents=[existing])
-                result = research_agent(state)
+                result = research_node(state)
                 assert len(result["documents"]) == 2
                 assert any(d["source"] == "old.md" for d in result["documents"])
                 assert any(d["source"] == "new_doc.md" for d in result["documents"])
@@ -145,7 +145,7 @@ class TestResearchAgent:
         mock_llm, mock_bind = self._make_mock_llm(tool_calls=[])
         with patch("langchain_ollama.ChatOllama", return_value=mock_llm):
             state = make_state(topic="test topic")
-            result = research_agent(state)
+            result = research_node(state)
         assert "search_results" in result
         assert "documents" in result
         assert "sources" in result
