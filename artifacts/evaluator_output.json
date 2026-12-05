@@ -1,10 +1,10 @@
 {
   "needs_more_research": false,
-  "error": null,
   "messages": [
     {
       "type": "ai",
-      "content": "📊 Research evaluation: Sufficient — The search results consistently define LangGraph as a graph-based orchestration framework from the LangChain ecosystem designed for building stateful AI agents. The evidence covers key technical concepts (nodes, edges, persistent state), architectural benefits (modularity, conditional logic), and use cases (chatbots, multi-agent systems). While the information is consistent across sources, this confirms accuracy rather than indicating weakness, providing adequate detail to answer a general 'What is' query without further search."
+      "content": "📊 Evidence check: Research limit reached without usable evidence; answering with a limitation notice."
     }
-  ]
+  ],
+  "duration_seconds": 0.0
 }

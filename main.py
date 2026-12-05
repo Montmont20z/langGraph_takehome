@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import re
+import time
 from typing import Any, Literal
 from pathlib import Path
 
@@ -21,7 +23,7 @@ from src.tools import retrieve_document, web_search
 
 
 MODEL_NAME : str = "qwen3.5:9b"
-MAX_RESEARCH_ROUNDS = 3
+MAX_RESEARCH_ROUNDS = 2
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -103,28 +105,108 @@ def _message_content(message: Any) -> str:
         content = message.get("content", "")
     return content if isinstance(content, str) else ""
 
-def _extract_json_object(content: Any) -> dict[str, Any]: # because all LLM return in json format
-    """Extract the first JSON object from an LLM response."""
-    if not isinstance(content, str):
-        raise ValueError("LLM response content was not text.")
+def _requires_research(query: str) -> bool:
+    """Route conversational/contextual follow-ups around web search and RAG.
 
-    text = content.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
+    This is deliberately deterministic and cheap. Research remains the default;
+    only obvious requests that depend on the existing conversation bypass tools.
+    """
+    normalized = re.sub(r"\s+", " ", query.strip().lower())
 
-    start = text.find("{")
-    if start < 0:
-        raise ValueError("No JSON object found in LLM response.")
+    direct_patterns = (
+        r"\b(what|which)\s+(was|is)\s+(my|the)\s+(last|previous|earlier)\s+(question|query|message)\b",
+        r"\bwhat\s+did\s+i\s+ask\b",
+        r"\bwhat\s+was\s+the\s+last\s+thing\s+i\s+asked\b",
+        r"\bwhat\s+did\s+we\s+talk\s+about\b",
+        r"\b(summarize|recap)\s+(our|this)\s+conversation\b",
+        r"\bwhat\s+do\s+you\s+mean\b",
+        r"\b(explain|elaborate|expand|clarify)\s+(that|this|it|your\s+last\s+answer)\b",
+        r"\b(repeat|restate)\s+(that|your\s+last\s+answer|the\s+previous\s+answer)\b",
+        r"\b(compare|contrast|summarize|elaborate)\s+(them|those|these|the\s+above)\b",
+        r"\b(you\s+said|you\s+mentioned)\b",
+    )
+    if any(re.search(pattern, normalized) for pattern in direct_patterns):
+        return False
 
-    parsed, _ = json.JSONDecoder().raw_decode(text[start:])
-    if not isinstance(parsed, dict):
-        raise ValueError("LLM response JSON was not an object.")
-    return parsed
+    if re.fullmatch(r"(hi|hello|hey|thanks|thank you|good morning|good afternoon|good evening)[.! ]*", normalized):
+        return False
+
+    # By default, factual/topic questions go through research.
+    return True
+
+
+def _is_previous_question_query(query: str) -> bool:
+    """Recognize requests that can be answered exactly from chat history."""
+    normalized = re.sub(r"\s+", " ", query.strip().lower())
+    patterns = (
+        r"\b(what|which)\s+(was|is)\s+(my|the)\s+(last|previous|earlier)\s+(question|query)\b",
+        r"\bwhat\s+did\s+i\s+ask(?:\s+(before|previously|earlier|last))?\b",
+        r"\bwhat\s+was\s+the\s+last\s+thing\s+i\s+asked\b",
+    )
+    return any(re.search(pattern, normalized) for pattern in patterns)
+
+
+def _last_previous_user_question(messages: list[Any]) -> str | None:
+    """Return the most recent user message before the current user message."""
+    user_indices = [
+        index for index, message in enumerate(messages)
+        if isinstance(message, HumanMessage)
+        or (isinstance(message, dict) and message.get("role") in {"user", "human"})
+    ]
+    if len(user_indices) < 2:
+        return None
+
+    previous_user_index = user_indices[-2]
+    previous_question = _message_content(messages[previous_user_index]).strip()
+    return previous_question or None
+
+
+def _history_before_current_question(messages: list[Any]) -> str:
+    """Format earlier turns, excluding the current user question and node logs."""
+    current_user_index = None
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if isinstance(message, HumanMessage):
+            current_user_index = index
+            break
+        if isinstance(message, dict) and message.get("role") in {"user", "human"}:
+            current_user_index = index
+            break
+
+    if current_user_index is None:
+        prior_messages = messages
+    else:
+        prior_messages = messages[:current_user_index]
+
+    formatted: list[str] = []
+    for message in prior_messages:
+        if isinstance(message, HumanMessage):
+            role = "User"
+        elif isinstance(message, AIMessage):
+            role = "Assistant"
+        elif isinstance(message, dict):
+            role_value = message.get("role", "")
+            role = "User" if role_value in {"user", "human"} else "Assistant"
+        else:
+            continue
+
+        content = _message_content(message).strip()
+        if not content:
+            continue
+        # Do not feed internal progress messages back as conversational context.
+        if content.startswith((
+            "🔍 Researching:",
+            "Research round ",
+            "📊 Evaluation:",
+            "📊 Research evaluation:",
+            "📊 Evidence check:",
+            "Answering from the conversation context",
+        )):
+            continue
+        formatted.append(f"{role}: {content[:1400]}")
+
+    # Keep a bounded amount of history for the local model's context window.
+    return "\n\n".join(formatted[-10:])[-6500:] or "(No earlier conversation.)"
 
 def planner_node(state: ResearchState) -> dict[str, Any]:
     """Initialize a fresh research job while preserving conversation history."""
@@ -148,7 +230,7 @@ def planner_node(state: ResearchState) -> dict[str, Any]:
 
     topic = _message_content(latest_user_message).strip() if latest_user_message else ""
     if not topic:
-        return {
+        output = {
             "topic": "",
             "search_results": Overwrite([]),
             "documents": Overwrite([]),
@@ -159,6 +241,15 @@ def planner_node(state: ResearchState) -> dict[str, Any]:
             "error": "No user message found in the conversation history.",
             "messages": [AIMessage(content="I couldn't find a research question to process.")],
         }
+        _write_json(PLANNER_OUTPUT, output)
+        return output
+
+    needs_research = _requires_research(topic)
+    route_message = (
+        f'🔍 Researching: "{topic}". I will consult web search and local documents.'
+        if needs_research
+        else "Answering from the conversation context; skipping web search and RAG."
+    )
 
     output: dict = {
         "topic": topic,
@@ -166,17 +257,13 @@ def planner_node(state: ResearchState) -> dict[str, Any]:
         "documents": Overwrite([]),
         "sources": Overwrite([]),
         "research_round": 0,
-        "needs_more_research": True,
+        # This flag is also used by the planner's conditional route.
+        "needs_more_research": needs_research,
         "answer": "",
         "error": None,
-        "messages": [
-            AIMessage(
-                content=(
-                    f'🔍 Researching: "{topic}". I will consult web search and local documents.'
-                )
-            )
-        ],
+        "messages": [AIMessage(content=route_message)],
     }
+    print(f"Planner route: {'researcher' if needs_research else 'responder'}")
     _write_json(PLANNER_OUTPUT, output)
     return output
 
@@ -194,6 +281,7 @@ def research_node(state: ResearchState) -> dict[str, Any]:
       4. Ask the LLM whether more research is needed.
       5. Update state with new results and the research loop flag.
     """
+    started = time.perf_counter()
     print("Research node running...")
     topic : str = state.get("topic", "")
     existing_search_results : list = state.get("search_results", [])
@@ -282,7 +370,11 @@ do not call any tool. Use the tool schemas directly; do not return a JSON plan.
             ]
         )
 
-        for tool_call in getattr(response, "tool_calls", []) or []:
+        tool_calls = getattr(response, "tool_calls", []) or []
+        if not tool_calls:
+            tool_errors.append("The model did not select a research tool.")
+
+        for tool_call in tool_calls:
             tool_name = tool_call.get("name", "")
             tool_args = tool_call.get("args", {})
             selected_tool = tool_map.get(tool_name)
@@ -344,13 +436,14 @@ do not call any tool. Use the tool schemas directly; do not return a JSON plan.
     except Exception as error:
         tool_errors.append(f"Research model failed: {error}")
 
-    error_message = "; ".join(tool_errors) if tool_errors else None
+    previous_error = state.get("error")
+    combined_errors = [item for item in [previous_error, "; ".join(tool_errors) or None] if item]
     output : dict = {
         "search_results": new_search_results,
         "documents": new_documents,
         "sources": new_sources,
         "research_round": current_round + 1,
-        "error": error_message,
+        "error": "; ".join(combined_errors) or None,
         "messages": [
             AIMessage(
                 content=(
@@ -361,7 +454,9 @@ do not call any tool. Use the tool schemas directly; do not return a JSON plan.
             )
         ],
     }
-    _write_json(RESEARCHER_OUTPUT, output)
+    duration = round(time.perf_counter() - started, 2)
+    print(f"Research node completed in {duration}s")
+    _write_json(RESEARCHER_OUTPUT, {**output, "duration_seconds": duration})
     return output
 
 
@@ -377,91 +472,42 @@ def evaluator_node(state: ResearchState) -> dict[str, Any]:
       3. Return updated state with the decision.
     """
     print("Evaluator node running...")
+    started = time.perf_counter()
 
-    topic = state.get("topic", "")
     search_results = state.get("search_results", [])
     documents = state.get("documents", [])
     research_round = state.get("research_round", 0)
 
-    if research_round >= MAX_RESEARCH_ROUNDS:
-        reasoning = f"Reached the maximum of {MAX_RESEARCH_ROUNDS} research rounds." 
-        return {
-            "needs_more_research": False,
-            "messages": [AIMessage(content=f"📊 Evaluation: {reasoning} Proceeding with available evidence.")]
-        }
+    usable_web = [
+        item for item in search_results
+        if item.get("url") and len((item.get("snippet") or "").strip()) >= 40
+    ]
+    usable_documents = [
+        item for item in documents
+        if item.get("source") and len((item.get("content") or "").strip()) >= 40
+    ]
 
-    search_summary = "\n".join(
-        f'- {item.get("title", "Untitled")}: {item.get("snippet", "")[:250]}'
-        for item in search_results[-10:]
-    ) or "(none)"
-    document_summary = "\n".join(
-        f'- {item.get("source", "Unknown")} (chunk {item.get("chunk", "N/A")}): '
-        f'{item.get("content", "")[:250]}'
-        for item in documents[-10:]
-    ) or "(none)"
+    has_evidence = bool(usable_web or usable_documents)
+    needs_more_research = not has_evidence and research_round < MAX_RESEARCH_ROUNDS
 
-    prompt = f"""\
-You are a research evaluator. The user wants to research: "{topic}"
-
-Here is what has been gathered so far:
-
-Web search results ({len(search_results)}):
-{search_summary}
-
-Local documents ({len(documents)}):
-{document_summary}
-
-Decide whether the evidence is relevant, sufficiently diverse, and adequate
-for a useful answer. A large number of weak or repetitive results is not enough.
-If the evidence is insufficient and another search could reasonably improve it,
-set sufficient to false. If no evidence was found, set sufficient to false.
-
-Return one JSON object only:
-{{
-  "sufficient": true,
-  "reasoning": "brief explanation"
-}}
-"""
-
-    try:
-        llm = ChatOllama(model=MODEL_NAME, temperature=0, num_ctx=8192)
-        response = llm.invoke(
-            [
-                SystemMessage(content="You evaluate research evidence objectively."),
-                HumanMessage(content=prompt),
-            ]
+    if has_evidence:
+        reasoning = (
+            f"Found {len(usable_web)} usable web result(s) and "
+            f"{len(usable_documents)} usable document chunk(s). "
+            "Proceeding to synthesis; the responder must disclose evidence gaps."
         )
-        evaluation = _extract_json_object(response.content)
-        sufficient = bool(evaluation.get("sufficient", False))
-        reasoning = str(evaluation.get("reasoning", "No reasoning supplied."))
-        needs_more_research = not sufficient
-        evaluation_error = None
+    elif needs_more_research:
+        reasoning = "No usable evidence yet; allowing one more research attempt."
+    else:
+        reasoning = "Research limit reached without usable evidence; answering with a limitation notice."
 
-    except Exception as error:
-        # Do not loop forever because the evaluator returned malformed output.
-        # Let the responder produce a caveated answer from the available evidence.
-        sufficient = False
-        needs_more_research = False
-        reasoning = f"Could not evaluate evidence reliably: {error}"
-        evaluation_error = str(error)
-
-    if research_round >= MAX_RESEARCH_ROUNDS:
-        needs_more_research = False
-    
-    existing_error = state.get("error")
-    combined_error = "; ".join(
-        item for item in [existing_error, evaluation_error] if item
-    ) or None
-
+    duration = round(time.perf_counter() - started, 3)
     output : dict = {
         "needs_more_research": needs_more_research,
-        "error": combined_error,
-        "messages": [AIMessage(content=(
-                    f"📊 Research evaluation: "
-                    f"{'Sufficient' if sufficient else 'Insufficient'} — {reasoning}"
-                ))],
+        "messages": [AIMessage(content=f"📊 Evidence check: {reasoning}")],
     }
-    _write_json(EVALUATOR_OUTPUT, output)
+    print(f"Evidence check completed in {duration}s; more research={needs_more_research}")
+    _write_json(EVALUATOR_OUTPUT, {**output, "duration_seconds": duration})
     return output
 
 def responder_node(state: ResearchState) -> dict[str, Any]:
@@ -474,12 +520,16 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
       2. Use the LLM to synthesize a comprehensive answer.
       3. Include source citations in the response.
     """
+    started = time.perf_counter()
     print("Responder node running...")
 
     topic = state.get("topic", "")
     search_results = state.get("search_results", [])
     documents = state.get("documents", [])
     sources = state.get("sources", [])
+    conversation_history = _history_before_current_question(state.get("messages", []))
+    has_research_evidence = bool(search_results or documents)
+    research_attempted = state.get("research_round", 0) > 0
 
     evidence_blocks: list[str] = []
     source_number = 0
@@ -490,7 +540,7 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
             f"[{source_number}] WEB SOURCE\n"
             f"Title: {item.get('title', 'Untitled')}\n"
             f"URL: {item.get('url', 'N/A')}\n"
-            f"Published date: {item.get('published_date' or 'N/A')}\n"
+            f"Published date: {item.get('published_date') or 'N/A'}\n"
             f"Evidence: {item.get('snippet', item.get('content', ''))[:1200]}\n" # max char 1200
         )
 
@@ -503,51 +553,84 @@ def responder_node(state: ResearchState) -> dict[str, Any]:
             f"Evidence: {item.get('content', '')[:1600]}"
         )
 
-    evidence_text = "\n\n".join(evidence_blocks) or "No research evidence was retrieved."
+    evidence_text = "\n\n".join(evidence_blocks) or "No external or local research evidence was collected."
     error_text = state.get("error") or "None reported."
 
+    # This is an exact conversation-history lookup, so avoid spending an LLM
+    # generation on something Python can answer deterministically.
+    if not has_research_evidence and _is_previous_question_query(topic):
+        previous_question = _last_previous_user_question(state.get("messages", []))
+        if previous_question:
+            final_answer = f'Your previous question was: “{previous_question}”'
+        else:
+            final_answer = "There isn't an earlier user question in this conversation yet."
+        output : dict = {
+            "answer": final_answer,
+            "messages": [AIMessage(content=final_answer)],
+        }
+        _write_json(RESPONDER_OUTPUT, output)
+        print("Responder completed instantly using conversation history.")
+        return output
+
+    if has_research_evidence:
+        task_instructions = """This is a researched answer.
+- Answer directly, then organize details into useful sections.
+- Ground factual claims in the supplied evidence and use only its numbered citations.
+- Do not invent sources, URLs, dates, statistics, or claims.
+- Include a Sources section with the exact URL or local file for each cited source.
+- State important gaps or uncertainty. Do not imply that source quantity proves correctness.
+- Use the prior conversation only to resolve references such as 'that' or 'the previous topic'; do not treat it as research evidence."""
+    elif research_attempted:
+        task_instructions = """Research was attempted but returned no usable evidence.
+- Say plainly that no supporting sources were found.
+- You may give a cautious answer from general knowledge, clearly labelled as unverified.
+- Do not include a Sources section or fabricated citation markers."""
+    else:
+        task_instructions = """This is a direct conversational answer; research tools were intentionally skipped.
+- Answer using the prior conversation and your general knowledge.
+- If the user asks about an earlier message/question, inspect the conversation history and identify the latest matching earlier user message. Do not mistake the current question for the previous one.
+- Do not claim that you searched the web or retrieved documents.
+- Do not invent details that are not present in the conversation. If the requested history is absent, say so.
+- Do not include a Sources section or fabricated citation markers."""
+
     prompt = f"""\
-Answer the user's research question: "{topic}"
+Current user question:
+{topic}
 
-You have gathered the following research:
+Prior conversation (chronological):
+{conversation_history}
 
-Collected evidence:
+Collected research evidence:
 {evidence_text}
 
-Operational errors or limitations:
+Tool errors / limitations:
 {error_text}
 
-Write a clear, well-organized answer in Markdown. Requirements:
-1. Start with a direct answer to the question.
-2. Organize the explanation into useful sections.
-3. Cite factual claims using the exact numbered references above, e.g. [1].
-4. Do not invent references, URLs, document contents, dates, or facts.
-5. Include a Sources section listing the exact URL or local file for each citation.
-6. Distinguish supported facts from reasonable interpretation.
-7. If evidence is missing or weak, state the limitation instead of pretending
-   the research is comprehensive.
+Instructions:
+{task_instructions}
+
+Write the answer in clear Markdown. Be direct and avoid unnecessary filler.
 """
 
     try:
-        llm = ChatOllama(model=MODEL_NAME, temperature=0.2, num_ctx=16384)
+        llm = ChatOllama(model=MODEL_NAME, temperature=0.1, num_ctx=8192)
         response = llm.invoke([
-            SystemMessage(content="You are a careful research synthesizer. Ground every factual claim in the supplied evidence."),
+            SystemMessage(content="You are a precise research and conversation assistant. Never fabricate conversation history or citations."),
             HumanMessage(content=prompt),
         ])
         final_answer = _message_content(response).strip()
         if not final_answer:
-            final_answer = "I couldn't generate an answer from the available research evidence."
+            final_answer = "I couldn't generate an answer from the available context."
     except Exception as error:
-        final_answer = (
-            "I gathered the available research, but answer generation failed.\n\n"
-            f"Error: {error}"
-        )
+        final_answer = f"Answer generation failed: {error}"
 
+    duration = round(time.perf_counter() - started, 2)
     output : dict = {
         "answer": final_answer,
         "messages": [AIMessage(content=final_answer)],
     }
-    _write_json(RESPONDER_OUTPUT, output)
+    print(f"Responder completed in {duration}s")
+    _write_json(RESPONDER_OUTPUT, {**output, "duration_seconds": duration})
     return output
 
 
@@ -568,9 +651,17 @@ def build_graph():
 
     # Add edges
     graph_builder.add_edge(START, "planner")
-    graph_builder.add_edge("planner", "researcher")
-    # graph_builder.add_edge("planner", "responder")
     graph_builder.add_edge("researcher", "evaluator")
+
+    # Conditional Planner -> Researcher OR Planner -> Responder.
+    def route_after_planner(state: ResearchState) -> Literal["researcher", "responder"]:
+        return "researcher" if state.get("needs_more_research", False) else "responder"
+
+    graph_builder.add_conditional_edges(
+        "planner",
+        route_after_planner,
+        {"researcher": "researcher", "responder": "responder"},
+    )
 
     # Conditional edge: evaluator -> researcher (if more research needed) or responder (if sufficient)
     def route_after_evaluator(state: ResearchState) -> Literal["researcher", "responder"]:
@@ -634,7 +725,7 @@ def main() -> None:
             print("\n\nGoodbye! 👋")
             break
 
-        print("\n🔍 Researching...\n")
+        print("\n🔍 Working...\n")
         try:
             result = graph.invoke(
                 {"messages": [HumanMessage(content=user_query)]},

@@ -1,55 +1,14 @@
 {
-  "search_results": [
-    {
-      "title": "LangGraph Review: Features, Pricing, and Use Cases",
-      "url": "https://sistava.com/en/ai-agent-platform-reviews/dev-frameworks/langgraph",
-      "snippet": "LangGraph is a low level orchestration framework from the LangChain team for building stateful, long running AI agents. You model an agent as a graph of nodes and edges, where each node is a function or LLM call and the graph carries persistent state between them. It is the closest thing the open source world has to a real agent operating system. It is open source under the MIT license and works in Python and JavaScript. It can run standalone or alongside LangChain. Companies including Klarna, [...] LangGraph wins when you need real statefulness, branching control flow, human in the loop checkpoints, and durable execution. If your agent needs to run for hours, wait for an external event, and resume cleanly, LangGraph is the standard answer. It is also the strongest pick for engineering teams that already use LangChain. The integrations with chat models, retrievers, tools, and memory backends are mature, and LangSmith gives you a credible production tracing story. It loses to CrewAI when [...] Long running is the headline use case. LangGraph stores graph state in a checkpointer, which can be in memory for development or Postgres and Redis in production. An agent can run for minutes or weeks and resume from any checkpoint, including across server restarts. Human in the loop is a first class primitive. You can mark a node as an interrupt, and the agent will pause and surface state to a human for review or edits, then continue. That is how serious customer facing agents avoid making",
-      "score": 0.82796735,
-      "published_date": null
-    },
-    {
-      "title": "What is LangGraph? Full Breakdown of Features, Use Cases & Limitations",
-      "url": "https://www.youtube.com/watch?v=lFS8SQKW5Eg",
-      "snippet": "[3:40] What are some of the key features of a langraph? [clears throat] It's a graph-based workflow to visually design AI pipelines.\n[3:49] It's node-based architecture for models, tools and data sources.\n[3:53] It has drag and drop interface for easy workflow creation. It supports multiple AI models in a single workflow. That\n[4:02] means you can connect to chat GPT. You can connect to Llama model or Gemini model. Multiple models in one single workflow. [...] LangGraph sits on top of LangChain and helps developers build reliable, deterministic, fault-tolerant AI systems using graph-based workflows. Whether you're building AI copilots, agents, research pipelines, content generators, or automation systems — LangGraph gives you more structure, control, and stability.\n\nIf you found this breakdown helpful, please Like, Comment, and Subscribe for more AI, DevTools, and LangChain content!\n\nHashtags: [...] [2:36] Now how does lang graph work? You start by creating nodes, right? Every graph is nothing but a node and that one node\n[2:45] will represent a AI model, a tool or a data source. It connects nodes to define a workflow or data pipeline.\n[2:55] Each node can process data, make predictions or call APIs.\n[3:00] then that node will pass on their output to the next connected node in the workflow and so on and so forth. So now",
-      "score": 0.8134608,
-      "published_date": null
-    },
-    {
-      "title": "What is LangGraph",
-      "url": "https://www.geeksforgeeks.org/machine-learning/what-is-langgraph",
-      "snippet": "Organises AI agent workflows using graph-based architectures\n   Supports both simple use cases (chatbots) and complex multi-agent systems\n   Integrates LLMs with external tools, APIs and memory\n   Enables modular and customizable workflow design\n\nImage 3: langchain_vs_langgraph_pipelines\n\nWorkflow Pipelines [...] | Features | LangGraph | LangChain |\n --- \n| Architecture | Graph-based (nodes and edges with memory and branching). | Sequential decision-act loop. |\n| Workflow Control | Fully customizable paths, loops and conditions. | Limited control, follows predefined tool-usage cycle. |\n| State Management | Built-in persistent state across the entire graph. | Implicit or external memory required. |\n| Support for Loops | Yes, supports cyclical flows and iteration. | Not designed for loops or retries. |",
-      "score": 0.8113773,
-      "published_date": null
-    },
-    {
-      "title": "What is LangGraph? Key Concepts, Use Cases, and How to Get Started - Designveloper",
-      "url": "https://www.designveloper.com/blog/what-is-langgraph",
-      "snippet": "To conclude, the main ideas of LangGraph are based on the management of complexity with the help of a graph model. Graph structures provide flexibility in workflow design; state management makes sure that context is maintained; coordination and control flow tools enable complex logic and multi-agent systems; and built-in capabilities such as persistence, streaming, and human-in-loop support make it feasible in real-world, error-tolerant systems. It is this set of features that has led to [...] These examples illustrate that LangGraph’s use cases typically involve interactive and intelligent AI agents working in concert. From customer support to research, education, and enterprise automation, LangGraph enables AI solutions that are context-aware, can handle multiple subtasks, and can incorporate logic beyond a single prompt-response. Notably, the rise of such agentic workflows is reflected in industry trends – by late 2024, 43% of organizations using LangSmith (LangChain’s monitoring [...] These properties are essential to debugging complex agent behavior, and to applications where human confirmation is required (e.g. an AI agent may wait until a human confirms an answer before continuing). Another feature is streaming support- LangGraph supports streaming token-by-token outputs of LLMs to offer real-time feedback within user interfaces. All these complex features render LangGraph as production ready where robustness and user experience are priorities. They also point out the",
-      "score": 0.80348235,
-      "published_date": null
-    },
-    {
-      "title": "What is LangGraph? Features, Use Cases, and Best Practices | Coursera",
-      "url": "https://www.coursera.org/articles/langgraph?msockid=354f2c3f223f63570d013a8623fd6274",
-      "snippet": "LangGraph enables developers to coordinate and execute multiple LLM agents through graph-based architectures that introduce robust state management and conditional logic.\n\nThis cyclical framework allows workflows to retain information across different stages, remember previous inputs, and adjust behavior based on real-time data.\n\nYou can explore the official LangChain documentation and tutorials to familiarize yourself with key features and build full-fledged chatbots. [...] 1. Graph-based Structure: Retains information across stages, making it easy to add conditional steps or \"memory\" to a chatbot.\n\n2. Interactivity & Streaming: Supports long-term user interaction with built-in streaming (partial outputs) and LangGraph Studio for real-time visual debugging.\n\n3. Model Integration: Seamless compatibility with various APIs and GPT variants, including the ability to transform raw text into structured graph data via the LLMGraphTransformer. [...] LangGraph is an open-source library within the LangChain ecosystem that enables developers to build multi-agent applications using large language models (LLMs). While traditional AI workflows are often linear and rigid, LangGraph uses graph-based architectures to manage complex relationships between components. LangGraph provides a flexible way to coordinate and execute multiple LLM “agents” in complex workflows; by using \"cycles\" and \"state management,\" it allows AI agents to solve large-scale",
-      "score": 0.78825736,
-      "published_date": null
-    }
-  ],
+  "search_results": [],
   "documents": [],
-  "sources": [
-    "https://sistava.com/en/ai-agent-platform-reviews/dev-frameworks/langgraph",
-    "https://www.youtube.com/watch?v=lFS8SQKW5Eg",
-    "https://www.geeksforgeeks.org/machine-learning/what-is-langgraph",
-    "https://www.designveloper.com/blog/what-is-langgraph",
-    "https://www.coursera.org/articles/langgraph?msockid=354f2c3f223f63570d013a8623fd6274"
-  ],
-  "research_round": 1,
-  "error": null,
+  "sources": [],
+  "research_round": 2,
+  "error": "The model did not select a research tool.; The model did not select a research tool.",
   "messages": [
     {
       "type": "ai",
-      "content": "Research round 1: added 5 web results and 0 document chunks."
+      "content": "Research round 2: added 0 web results and 0 document chunks."
     }
-  ]
+  ],
+  "duration_seconds": 6.57
 }
