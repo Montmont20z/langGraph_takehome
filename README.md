@@ -4,6 +4,76 @@ A multi-turn research assistant built with **LangGraph**, a local LLM served by 
 
 ---
 
+## Setup
+
+### Prerequisites
+
+- Python 3.11+ (developed on 3.13)
+- [Ollama](https://ollama.com) installed and running
+- A [Tavily](https://tavily.com) API key for web search
+
+### Install
+
+```bash
+cd langGraph_takehome
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### Configure
+
+Create a `.env` file in the project root:
+
+```
+TAVILY_API_KEY=your_key_here
+```
+
+Pull the model (the name is set by `MODEL_NAME` in `main.py`):
+
+```bash
+ollama pull qwen3.5:9b
+```
+
+Put any `.md` or `.txt` files you want searchable in `data/`. The repo includes sample PulseStack API docs (authentication, rate limits, webhooks, pricing and plans, privacy).
+
+### Run
+
+```bash
+python main.py            # interactive multi-turn CLI
+python main.py --demo     # built-in demo query
+```
+
+Type `quit`, `exit`, or `q` to stop.
+
+### Test
+
+```bash
+python -m pytest
+```
+
+---
+
+## Demo walkthrough
+
+A multi-turn session that exercises tools, the fast path, and state:
+
+```
+You: Tell me about PulseStack's authentication and rate limiting features
+     → Planner route: researcher       (tools called: web_search / retrieve_document)
+     → Answer with [1] [2] citations and a Sources section
+
+You: Summarize that in three bullet points
+     → Planner route: responder        (no research; answered from conversation history)
+
+You: What was my first question?
+     → Planner route: responder        (history is persisted by MemorySaver)
+```
+
+Check `artifacts/planner_output.json` and `artifacts/researcher_output.json` after each turn to see what each stage produced.
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -148,75 +218,6 @@ langGraph_takehome/
 
 ---
 
-## Setup
-
-### Prerequisites
-
-- Python 3.11+ (developed on 3.13)
-- [Ollama](https://ollama.com) installed and running
-- A [Tavily](https://tavily.com) API key for web search
-
-### Install
-
-```bash
-cd langGraph_takehome
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### Configure
-
-Create a `.env` file in the project root:
-
-```
-TAVILY_API_KEY=your_key_here
-```
-
-Pull the model (the name is set by `MODEL_NAME` in `main.py`):
-
-```bash
-ollama pull qwen3.5:9b
-```
-
-Put any `.md` or `.txt` files you want searchable in `data/`. The repo includes sample PulseStack API docs (authentication, rate limits, webhooks, pricing and plans, privacy).
-
-### Run
-
-```bash
-python main.py            # interactive multi-turn CLI
-python main.py --demo     # built-in demo query
-```
-
-Type `quit`, `exit`, or `q` to stop.
-
-### Test
-
-```bash
-python -m pytest
-```
-
----
-
-## Demo walkthrough
-
-A multi-turn session that exercises tools, the fast path, and state:
-
-```
-You: Tell me about PulseStack's authentication and rate limiting features
-     → Planner route: researcher       (tools called: web_search / retrieve_document)
-     → Answer with [1] [2] citations and a Sources section
-
-You: Summarize that in three bullet points
-     → Planner route: responder        (no research; answered from conversation history)
-
-You: What was my first question?
-     → Planner route: responder        (history is persisted by MemorySaver)
-```
-
-Check `artifacts/planner_output.json` and `artifacts/researcher_output.json` after each turn to see what each stage produced.
-
----
 
 ## Requirements coverage
 
