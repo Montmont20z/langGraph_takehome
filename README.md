@@ -249,8 +249,7 @@ langGraph_takehome/
 3. **Local model via Ollama.** There are no per-token costs and the data stays on the machine. *Trade-off:* slower than hosted models, especially synthesis. Context is capped at 8192 tokens, with bounded history.
 4. **TF-IDF retrieval.** See [above](#why-tf-idf-for-local-documents).
 5. **`MemorySaver` checkpointer.** Zero setup for multi-turn state. *Trade-off:* in-memory only, so history is lost on restart.
-6. **Per-turn evidence reset.** Using `Overwrite([])` keeps list reducers useful for accumulation within a turn without leaking evidence across turns.
-7. **Stage artifacts.** Inspectable, replayable outputs for each stage, at the cost of a few small disk writes per turn.
+6. **Stage artifacts.** Inspectable, replayable outputs for each stage, at the cost of a few small disk writes per turn.
 
 ## Challenge faced and solution
 
@@ -267,4 +266,3 @@ langGraph_takehome/
 5. **Parallel tool calls** and a research **subgraph** for modularity.
 6. **Citation verification**: check that each cited claim is supported by its source.
 7. **Evaluation suite** for routing accuracy, answer quality, and citation correctness, using the stage artifacts as test fixtures.
-8. **Human-in-the-loop** interrupt points for reviewing search results.
